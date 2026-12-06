@@ -23,6 +23,9 @@ import { signOut, sendPasswordResetEmail, updateProfile } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
 import { reauthenticate, deleteAccount } from "../../lib/account";
+import { primaryProvider, reauthenticateSocial, signOutSocial, SignInCancelled } from "../../lib/socialAuth";
+import { unregisterPush } from "../../lib/push";
+import { openStoreReview } from "../../lib/review";
 import { useUserStore } from "../../store/userStore";
 import { useThemeMode, ThemePreference, themedStyles, tc, statusBarStyle } from "../../lib/theme";
 import ScreenHeader from "../../components/ScreenHeader";
@@ -74,6 +77,8 @@ export default function SettingsScreen() {
         style: "destructive",
         onPress: async () => {
           try {
+            if (user) await unregisterPush(user.uid);
+            await signOutSocial();
             await signOut(auth);
             setUser(null);
             router.replace("/auth/login");
@@ -133,26 +138,36 @@ export default function SettingsScreen() {
     );
   };
 
+  const provider = primaryProvider(user);
+  const providerName = provider === "apple" ? "Apple" : provider === "google" ? "Google" : "";
+
   const confirmDelete = async () => {
     if (!user) return;
-    if (!password) {
+    if (provider === "password" && !password) {
       setDeleteError("Enter your password to confirm.");
       return;
     }
     setDeleting(true);
     setDeleteError("");
     try {
-      // Confirm identity first so nothing is deleted if the password is wrong.
-      await reauthenticate(user, password);
+      // Confirm identity first so nothing is deleted if it fails.
+      if (provider === "password") await reauthenticate(user, password);
+      else await reauthenticateSocial(user);
+      await unregisterPush(user.uid);
       await deleteAccount(user);
+      await signOutSocial();
       setDeleteModal(false);
       setUser(null);
       router.replace("/auth/login");
       Alert.alert("Account deleted", "Your account and data have been removed.");
     } catch (err: any) {
       const code = err?.code || "";
-      if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
+      if (err instanceof SignInCancelled) {
+        setDeleteError(`Confirm with ${providerName} to delete your account.`);
+      } else if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
         setDeleteError("That password isn't right.");
+      } else if (code === "auth/user-mismatch") {
+        setDeleteError(`Choose the same ${providerName} account you signed in with.`);
       } else if (code === "auth/too-many-requests") {
         setDeleteError("Too many attempts. Please wait and try again.");
       } else {
@@ -282,8 +297,17 @@ export default function SettingsScreen() {
             <View style={styles.divider} />
             <Row icon="envelope-o" label="Email" value={user?.email || ""} />
             <View style={styles.divider} />
-            <Row icon="lock" label="Change Password" onPress={handlePasswordReset} />
-            <View style={styles.divider} />
+            {provider === "password" ? (
+              <>
+                <Row icon="lock" label="Change Password" onPress={handlePasswordReset} />
+                <View style={styles.divider} />
+              </>
+            ) : (
+              <>
+                <Row icon={provider === "apple" ? "apple" : "google"} label="Signed in with" value={providerName} />
+                <View style={styles.divider} />
+              </>
+            )}
             <Row
               icon="ban"
               label="Blocked Chefs"
@@ -324,6 +348,8 @@ export default function SettingsScreen() {
           <Text style={styles.sectionTitle}>About</Text>
           <View style={styles.card}>
             <Row icon="info-circle" label="About GASTRO" onPress={() => router.push("/about" as any)} />
+            <View style={styles.divider} />
+            <Row icon="star" label="Rate GASTRO" onPress={openStoreReview} />
             <View style={styles.divider} />
             <Row
               icon="shield"
@@ -456,16 +482,20 @@ export default function SettingsScreen() {
               This permanently deletes your account, recipes, grocery lists, favorites, friends and
               photos. This can't be undone.
             </Text>
-            <TextInput
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Enter your password to confirm"
-              placeholderTextColor="#71717a"
-              secureTextEntry
-              autoCapitalize="none"
-              textContentType="password"
-            />
+            {provider === "password" ? (
+              <TextInput
+                style={styles.input}
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Enter your password to confirm"
+                placeholderTextColor="#71717a"
+                secureTextEntry
+                autoCapitalize="none"
+                textContentType="password"
+              />
+            ) : (
+              <Text style={styles.modalBody}>You'll confirm with {providerName} before anything is deleted.</Text>
+            )}
             {deleteError ? <Text style={styles.errorText}>{deleteError}</Text> : null}
             <View style={styles.modalActions}>
               <Pressable

@@ -16,6 +16,7 @@ import {
   Switch,
 } from "react-native";
 import { addDoc, updateDoc, doc, getDoc, collection, serverTimestamp } from "firebase/firestore";
+import { noteHappyMoment } from "../../../lib/review";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { db, auth } from "../../../lib/firebase";
 import { MaterialCommunityIcons, FontAwesome } from "@expo/vector-icons";
@@ -215,6 +216,7 @@ export default function TabThreeScreen() {
           createdAt: serverTimestamp(),
         });
         resetForm();
+        noteHappyMoment();
         Alert.alert(
           "Recipe saved",
           isPublic

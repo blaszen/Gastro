@@ -8,6 +8,7 @@ import {
   getDoc,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { noteHappyMoment } from "./review";
 
 // Helper to reliably get the current authenticated user ID
 const getCurrentUserId = (): string => {
@@ -81,5 +82,6 @@ export const toggleFavoriteRecipe = async (
     };
 
     await setDoc(favDocRef, payload, { merge: true });
+    noteHappyMoment();
   }
 };

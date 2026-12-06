@@ -55,7 +55,7 @@ pages = {
 <h2>Recipe search or AI not working?</h2><p>Check your connection and try again in a minute. AI recipes are limited per day; if it keeps failing, email us.</p>"""),
     "index.html": page("Cook, share and learn", f"""<h1>Cook, share and learn.</h1>
 <p class=muted style="font-size:18px">GASTRO is a home for cooks: discover recipes, generate new ones with AI, publish your own, build your kitchen crew, chat with friends and level up from basics to chef with the built-in Masterclass.</p>
-<div class=card><h2 style="margin-top:0">Coming soon to the App Store</h2><p>Questions? <a href="mailto:{EMAIL}">{EMAIL}</a></p></div>"""),
+<div class=card><h2 style="margin-top:0">Available on the App Store</h2><p><a href="https://apps.apple.com/app/id6837897809">Download GASTRO for iPhone</a> · Questions? <a href="mailto:{EMAIL}">{EMAIL}</a></p></div>"""),
     "404.html": page("Not found", "<h1>Page not found</h1><p class=muted>Try one of the links below.</p>"),
 }
 for name, html in pages.items():
