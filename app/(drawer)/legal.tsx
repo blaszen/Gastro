@@ -7,12 +7,12 @@ import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme"
 
 // NOTE: Review these documents before public release; they describe what the
 // app does today but are not legal advice.
-const UPDATED = "November 22, 2026";
+const UPDATED = "December 6, 2026";
 
 const PRIVACY: { h: string; p: string }[] = [
   {
     h: "What we collect",
-    p: "Your email address and password (handled by Firebase Authentication), the display name and profile details you choose to add, your profile photo, the recipes, photos, grocery and prep lists you create, your favorites, friend connections, chat messages and Masterclass lesson progress.",
+    p: "Your email address and password (handled by Firebase Authentication), or, if you choose Sign in with Apple or Google, the name and email that service shares with us (with Apple you can hide your real email; we never receive your Apple or Google password or contacts). We also keep the display name and profile details you choose to add, your profile photo, the recipes, photos, grocery and prep lists you create, your favorites, friend connections, chat messages and Masterclass lesson progress.",
   },
   {
     h: "How we use it",
@@ -25,6 +25,14 @@ const PRIVACY: { h: string; p: string }[] = [
   {
     h: "What we don't do",
     p: "We don't sell your data, show third-party ads, or track you across other apps and websites.",
+  },
+  {
+    h: "Notifications",
+    p: "If you turn on push notifications, we store a device token so we can tell you about new messages, friend requests and saves of your recipes. Notifications are sent through Expo's push service and Apple. You can turn them off anytime in your iPhone Settings, and the token is removed when you sign out or delete your account.",
+  },
+  {
+    h: "Leaderboard",
+    p: "We calculate contribution points from the public recipes you share, how often other cooks save them and the Masterclass lessons you finish. Your display name, photo and points can appear on the in-app leaderboard, visible to other signed-in users.",
   },
   {
     h: "Deleting your data",

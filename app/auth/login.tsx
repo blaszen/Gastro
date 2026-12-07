@@ -16,12 +16,14 @@ import { MaterialCommunityIcons, Feather } from "@expo/vector-icons";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../../lib/firebase";
 import { router } from "expo-router";
+import { SocialAuthButtons, TrustNote } from "../../components/SocialAuthButtons";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const onLogin = async () => {
     if (!email || !password) {
@@ -95,7 +97,9 @@ export default function Login() {
 
           {/* Login Card */}
           <View style={styles.formCard}>
-            <Text style={styles.formTitle}>Sign In</Text>
+            <Text style={styles.formTitle}>Welcome back</Text>
+
+            <SocialAuthButtons mode="signin" onError={setError} />
 
             <View style={styles.inputWrapper}>
               <Feather name="mail" size={18} color="#64748b" style={styles.inputIcon} />
@@ -106,6 +110,8 @@ export default function Login() {
                 value={email}
                 onChangeText={setEmail}
                 autoCapitalize="none"
+                autoComplete="email"
+                textContentType="emailAddress"
                 keyboardType="email-address"
               />
             </View>
@@ -115,11 +121,22 @@ export default function Login() {
               <TextInput
                 placeholder="Password"
                 placeholderTextColor="#64748b"
-                secureTextEntry
+                secureTextEntry={!showPassword}
                 style={styles.input}
                 value={password}
                 onChangeText={setPassword}
+                autoComplete="password"
+                textContentType="password"
+                onSubmitEditing={onLogin}
+                returnKeyType="go"
               />
+              <TouchableOpacity
+                onPress={() => setShowPassword((v) => !v)}
+                hitSlop={10}
+                accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+              >
+                <Feather name={showPassword ? "eye-off" : "eye"} size={18} color="#64748b" />
+              </TouchableOpacity>
             </View>
 
             <TouchableOpacity
@@ -162,8 +179,12 @@ export default function Login() {
               style={styles.secondaryButton}
               onPress={() => router.push("/auth/register")}
             >
-              <Text style={styles.secondaryButtonText}>Create New Account</Text>
+              <Text style={styles.secondaryButtonText}>
+                New here? <Text style={styles.secondaryButtonAccent}>Create a free account</Text>
+              </Text>
             </TouchableOpacity>
+
+            <TrustNote />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -351,5 +372,9 @@ const styles = StyleSheet.create({
     color: "#94a3b8",
     fontSize: 14,
     fontWeight: "600",
+  },
+  secondaryButtonAccent: {
+    color: "#f59e0b",
+    fontWeight: "800",
   },
 });

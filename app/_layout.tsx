@@ -13,6 +13,7 @@ import { AppThemeProvider, useThemeMode, tc } from "../lib/theme";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../lib/firebase";
 import { syncPublicProfile } from "../lib/social";
+import { trackAppOpen } from "../lib/review";
 import { useUserStore } from "../store/userStore";
 import { GluestackUIProvider } from "@gluestack-ui/themed";
 import "@/global.css";
@@ -66,6 +67,8 @@ function RootNav({ fontsLoaded }: { fontsLoaded: boolean }) {
         useNativeDriver: true,
       }),
     ]).start();
+
+    trackAppOpen();
 
     // 2. Firebase Auth Listener
     const unsub = onAuthStateChanged(auth, async (u) => {

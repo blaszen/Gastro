@@ -10,7 +10,10 @@ import {
   Platform,
   StatusBar,
   ActivityIndicator,
+  ScrollView,
 } from "react-native";
+import { Feather } from "@expo/vector-icons";
+import { SocialAuthButtons, TrustNote } from "../../components/SocialAuthButtons";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
@@ -22,6 +25,7 @@ export default function Register() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const onRegister = async () => {
     const cleanName = name.trim();
@@ -80,6 +84,11 @@ export default function Register() {
         style={styles.container}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
         <View style={styles.formContainer}>
           {/* Brand Header */}
           <View style={styles.headerContainer}>
@@ -87,9 +96,11 @@ export default function Register() {
               Create Account<Text style={styles.brandDot}>.</Text>
             </Text>
             <Text style={styles.subtitle}>
-              Join the culinary network and start prepping.
+              Free forever. One tap with Apple or Google, or use your email.
             </Text>
           </View>
+
+          <SocialAuthButtons mode="signup" onError={setError} />
 
           {/* Form Inputs */}
           <View style={styles.inputGroup}>
@@ -113,41 +124,38 @@ export default function Register() {
               onChangeText={setEmail}
               value={email}
               autoCapitalize="none"
+              autoComplete="email"
+              textContentType="emailAddress"
               keyboardType="email-address"
             />
 
             <Text style={styles.inputLabel}>Password</Text>
-            <TextInput
-              placeholder="At least 6 characters"
-              placeholderTextColor="#71717a"
-              secureTextEntry
-              textContentType="newPassword"
-              style={styles.input}
-              onChangeText={setPassword}
-              value={password}
-            />
+            <View style={styles.passwordWrap}>
+              <TextInput
+                placeholder="At least 6 characters"
+                placeholderTextColor="#71717a"
+                secureTextEntry={!showPassword}
+                textContentType="newPassword"
+                autoComplete="new-password"
+                style={[styles.input, styles.passwordInput]}
+                onChangeText={setPassword}
+                value={password}
+                onSubmitEditing={onRegister}
+                returnKeyType="go"
+              />
+              <TouchableOpacity
+                style={styles.eye}
+                onPress={() => setShowPassword((v) => !v)}
+                hitSlop={10}
+                accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+              >
+                <Feather name={showPassword ? "eye-off" : "eye"} size={18} color="#71717a" />
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* Error Message */}
           {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-          <Text style={styles.legalText}>
-            By signing up you agree to our{" "}
-            <Text
-              style={styles.legalLink}
-              onPress={() => router.push({ pathname: "/legal", params: { doc: "terms" } } as any)}
-            >
-              Terms of Service
-            </Text>{" "}
-            and{" "}
-            <Text
-              style={styles.legalLink}
-              onPress={() => router.push({ pathname: "/legal", params: { doc: "privacy" } } as any)}
-            >
-              Privacy Policy
-            </Text>
-            .
-          </Text>
 
           {/* Action Buttons */}
           <TouchableOpacity
@@ -159,7 +167,7 @@ export default function Register() {
             {loading ? (
               <ActivityIndicator color="#0f1115" />
             ) : (
-              <Text style={styles.btnText}>Sign Up</Text>
+              <Text style={styles.btnText}>Create Account</Text>
             )}
           </TouchableOpacity>
 
@@ -172,7 +180,10 @@ export default function Register() {
               Already have an account? <Text style={styles.backHighlight}>Log in</Text>
             </Text>
           </TouchableOpacity>
+
+          <TrustNote detailed />
         </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -187,16 +198,23 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
     justifyContent: "center",
     paddingHorizontal: 24,
+    paddingVertical: 32,
   },
+  passwordWrap: { justifyContent: "center" },
+  passwordInput: { paddingRight: 48 },
+  eye: { position: "absolute", right: 16 },
   formContainer: {
     width: "100%",
   },
 
   // Header Styles
   headerContainer: {
-    marginBottom: 32,
+    marginBottom: 24,
   },
   title: {
     fontSize: 32,

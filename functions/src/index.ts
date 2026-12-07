@@ -1,9 +1,15 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { onDocumentCreated, onDocumentDeleted } from "firebase-functions/v2/firestore";
+import {
+  onDocumentCreated,
+  onDocumentCreatedWithAuthContext,
+  onDocumentDeleted,
+  onDocumentWritten,
+} from "firebase-functions/v2/firestore";
+import { onSchedule } from "firebase-functions/v2/scheduler";
 import { defineSecret } from "firebase-functions/params";
 import { logger } from "firebase-functions";
 import { initializeApp } from "firebase-admin/app";
-import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { AggregateField, FieldValue, getFirestore, QueryDocumentSnapshot, Timestamp } from "firebase-admin/firestore";
 
 initializeApp();
 const db = getFirestore();
@@ -260,4 +266,176 @@ export const generateRecipe = onCall({ maxInstances: 10, timeoutSeconds: 60 }, a
     servings: Math.max(1, Math.min(50, Number(recipe.servings) || 1)),
     remaining: AI_DAILY_LIMIT - used - 1,
   };
+});
+
+// ------------------------------------------------------------ Leaderboard
+// Contribution points live on users/{uid}: points + stats {recipes, saves,
+// lessons}. Always recomputed from source data (never incremented), so they
+// can't drift. Clients can read them but Firestore rules block writes.
+const POINTS = { recipe: 10, save: 5, lesson: 3 };
+
+async function recomputeStats(uid: string) {
+  if (!uid) return;
+  const userRef = db.collection("users").doc(uid);
+  try {
+    const user = await userRef.get();
+    if (!user.exists) return; // deleted account: don't resurrect the doc
+
+    const mine = db.collection("recipes").where("userId", "==", uid);
+    const [shared, saves, lessons] = await Promise.all([
+      mine.where("isPublic", "==", true).count().get(),
+      mine.aggregate({ total: AggregateField.sum("favoriteCount") }).get(),
+      userRef.collection("progress").count().get(),
+    ]);
+    const stats = {
+      recipes: shared.data().count,
+      saves: Math.max(0, Number(saves.data().total) || 0),
+      lessons: lessons.data().count,
+    };
+    const points = stats.recipes * POINTS.recipe + stats.saves * POINTS.save + stats.lessons * POINTS.lesson;
+
+    const prev = user.data() || {};
+    const same =
+      prev.points === points &&
+      prev.stats?.recipes === stats.recipes &&
+      prev.stats?.saves === stats.saves &&
+      prev.stats?.lessons === stats.lessons;
+    if (!same) await userRef.update({ points, stats, statsUpdatedAt: Timestamp.now() });
+  } catch (err) {
+    logger.warn("recomputeStats failed", { uid, err: String(err) });
+  }
+}
+
+// Recipe created/edited/deleted (also fires when favoriteCount changes).
+export const onRecipeWritten = onDocumentWritten("recipes/{recipeId}", async (event) => {
+  const before = event.data?.before.data();
+  const after = event.data?.after.data();
+  const changed =
+    !before ||
+    !after ||
+    before.isPublic !== after.isPublic ||
+    before.userId !== after.userId ||
+    (before.favoriteCount || 0) !== (after.favoriteCount || 0);
+  if (!changed) return;
+  const uids = new Set([before?.userId, after?.userId].filter(Boolean) as string[]);
+  await Promise.all([...uids].map(recomputeStats));
+});
+
+export const onLessonProgress = onDocumentWritten("users/{uid}/progress/{lessonId}", (event) =>
+  recomputeStats(event.params.uid)
+);
+
+// Nightly safety net + backfill for chefs who contributed before v2.
+export const recomputeAllStats = onSchedule(
+  { schedule: "every day 03:30", timeZone: "America/Los_Angeles", timeoutSeconds: 540 },
+  async () => {
+    let last: QueryDocumentSnapshot | undefined;
+    let n = 0;
+    for (;;) {
+      let q = db.collection("users").orderBy("__name__").limit(200);
+      if (last) q = q.startAfter(last);
+      const page = await q.get();
+      if (page.empty) break;
+      for (const d of page.docs) await recomputeStats(d.id);
+      n += page.size;
+      last = page.docs[page.docs.length - 1];
+    }
+    logger.info("Recomputed leaderboard stats", { users: n });
+  }
+);
+
+// ------------------------------------------------------- Push notifications
+// Expo push tokens are stored in users/{uid}/private/push (owner-only).
+type Push = { title: string; body: string; url?: string };
+
+async function displayName(uid: string) {
+  const snap = await db.collection("users").doc(uid).get().catch(() => null);
+  return (snap?.get("displayName") as string) || "A cook";
+}
+
+async function sendPush(uid: string, msg: Push) {
+  const ref = db.collection("users").doc(uid).collection("private").doc("push");
+  const tokens = ((await ref.get().catch(() => null))?.get("tokens") as string[] | undefined) || [];
+  const valid = tokens.filter((t) => typeof t === "string" && t.startsWith("ExponentPushToken"));
+  if (!valid.length) return;
+
+  try {
+    const res = await fetch("https://exp.host/--/api/v2/push/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(
+        valid.map((to) => ({
+          to,
+          title: msg.title,
+          body: msg.body,
+          sound: "default",
+          data: msg.url ? { url: msg.url } : {},
+        }))
+      ),
+    });
+    const json: any = await res.json().catch(() => ({}));
+    const tickets: any[] = Array.isArray(json?.data) ? json.data : [];
+    // Forget tokens for uninstalled apps / revoked permission.
+    const dead = valid.filter((_, i) => tickets[i]?.details?.error === "DeviceNotRegistered");
+    if (dead.length) await ref.update({ tokens: FieldValue.arrayRemove(...dead) }).catch(() => {});
+    if (!res.ok) logger.warn("Expo push failed", { status: res.status, body: JSON.stringify(json).slice(0, 500) });
+  } catch (err) {
+    logger.warn("Expo push error", { err: String(err) });
+  }
+}
+
+async function hasBlocked(uid: string, otherUid: string) {
+  const snap = await db.collection("users").doc(uid).collection("blocked").doc(otherUid).get().catch(() => null);
+  return Boolean(snap?.exists);
+}
+
+const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+export const pushOnMessage = onDocumentCreated("chats/{threadId}/messages/{messageId}", async (event) => {
+  const data = event.data?.data();
+  const sender = data?.senderId as string | undefined;
+  if (!sender) return;
+  const { threadId } = event.params;
+  const recipients = threadId.split("_").filter((u) => u && u !== sender);
+  const name = await displayName(sender);
+  const text = String(data?.text || "").trim();
+  await Promise.all(
+    recipients.map(async (to) => {
+      if (await hasBlocked(to, sender)) return;
+      await sendPush(to, { title: name, body: clip(text || "Sent you a message", 140), url: `/chat/${threadId}` });
+    })
+  );
+});
+
+export const pushOnFriendRequest = onDocumentCreated("users/{uid}/friendRequests/{fromUid}", async (event) => {
+  const { uid, fromUid } = event.params;
+  if (await hasBlocked(uid, fromUid)) return;
+  const name = (event.data?.get("fromName") as string) || (await displayName(fromUid));
+  await sendPush(uid, { title: "New friend request", body: `${name} wants to cook with you on GASTRO.`, url: "/messages" });
+});
+
+// Accepting writes into the requester's friends list, authored by the accepter.
+export const pushOnFriendAccepted = onDocumentCreatedWithAuthContext(
+  "users/{uid}/friends/{friendUid}",
+  async (event) => {
+    const { uid, friendUid } = event.params;
+    if (event.authId !== friendUid) return;
+    const name = (event.data?.get("displayName") as string) || (await displayName(friendUid));
+    await sendPush(uid, { title: "Friend request accepted", body: `You and ${name} are now friends. Say hi!`, url: "/messages" });
+  }
+);
+
+export const pushOnRecipeSaved = onDocumentCreated("users/{uid}/favorites/{recipeId}", async (event) => {
+  const { uid, recipeId } = event.params;
+  if (!/^[A-Za-z0-9]{15,}$/.test(recipeId)) return; // Spoonacular recipes have no author
+  const recipe = await db.collection("recipes").doc(recipeId).get().catch(() => null);
+  const author = recipe?.get("userId") as string | undefined;
+  if (!author || author === uid || (await hasBlocked(author, uid))) return;
+  const name = await displayName(uid);
+  const title = clip(String(recipe?.get("title") || "your recipe"), 60);
+  await sendPush(author, {
+    title: "Your recipe got saved",
+    body: `${name} saved “${title}”. +${POINTS.save} points!`,
+    url: `/recipe/${recipeId}`,
+  });
 });

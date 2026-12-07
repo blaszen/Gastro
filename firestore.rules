@@ -16,8 +16,14 @@ service cloud.firestore {
     // email and chat headers). Only the owner can write their profile.
     match /users/{uid} {
       allow read: if signedIn();
-      allow create, update: if isUser(uid)
-        && request.resource.data.get('uid', uid) == uid;
+      // Leaderboard points/stats are written only by Cloud Functions.
+      allow create: if isUser(uid)
+        && request.resource.data.get('uid', uid) == uid
+        && !request.resource.data.keys().hasAny(['points', 'stats', 'statsUpdatedAt']);
+      allow update: if isUser(uid)
+        && request.resource.data.get('uid', uid) == uid
+        && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['points', 'stats', 'statsUpdatedAt']);
       // Owners can delete their profile (Settings → Delete Account).
       allow delete: if isUser(uid);
 
@@ -28,6 +34,11 @@ service cloud.firestore {
 
       // Chefs this user has blocked: private to the owner.
       match /blocked/{blockedUid} {
+        allow read, write: if isUser(uid);
+      }
+
+      // Push tokens: private to the owner (read by Cloud Functions only).
+      match /private/{docId} {
         allow read, write: if isUser(uid);
       }
 

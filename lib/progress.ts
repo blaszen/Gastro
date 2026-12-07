@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { collection, deleteDoc, doc, onSnapshot, setDoc } from "firebase/firestore";
+import { noteHappyMoment } from "./review";
 import { db } from "./firebase";
 
 /** Live set of lesson ids the user has completed. */
@@ -25,6 +26,10 @@ export function useLessonProgress(uid?: string | null) {
 
 export async function setLessonComplete(uid: string, lessonId: string, complete: boolean) {
   const ref = doc(db, "users", uid, "progress", lessonId);
-  if (complete) await setDoc(ref, { completedAt: new Date().toISOString() });
-  else await deleteDoc(ref);
+  if (complete) {
+    await setDoc(ref, { completedAt: new Date().toISOString() });
+    noteHappyMoment();
+  } else {
+    await deleteDoc(ref);
+  }
 }

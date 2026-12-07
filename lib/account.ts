@@ -70,6 +70,7 @@ export async function deleteUserData(uid: string) {
     }
   }
 
+  await deleteDoc(doc(db, "users", uid, "private", "push")).catch(() => {});
   await deleteDoc(doc(db, "users", uid)).catch(() => {});
 }
 

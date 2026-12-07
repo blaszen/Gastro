@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { View, Text, StyleSheet, Pressable, Image, StatusBar } from "react-native";
+import PushPrompt from "../../components/PushPrompt";
 import { Drawer } from "expo-router/drawer";
 import { DrawerContentScrollView } from "@react-navigation/drawer";
 import { useRouter, usePathname } from "expo-router";
@@ -141,6 +142,16 @@ function CustomDrawerContent(props: any) {
       action: () => {
         props.navigation.closeDrawer();
         router.push("/community" as any);
+      },
+    },
+    {
+      label: "Leaderboard",
+      icon: "trophy",
+      path: "/leaderboard",
+      badge: 0,
+      action: () => {
+        props.navigation.closeDrawer();
+        router.push("/leaderboard" as any);
       },
     },
     {
@@ -307,6 +318,8 @@ function CustomDrawerContent(props: any) {
 export default function DrawerLayout() {
   useThemeMode();
   return (
+    <>
+    <PushPrompt uid={getAuth().currentUser?.uid} />
     <Drawer
       initialRouteName="(tabs)"
       drawerContent={(props) => <CustomDrawerContent {...props} />}
@@ -330,7 +343,9 @@ export default function DrawerLayout() {
       <Drawer.Screen name="settings" options={{ title: "Settings" }} />
       <Drawer.Screen name="about" options={{ title: "About" }} />
       <Drawer.Screen name="legal" options={{ title: "Legal" }} />
+      <Drawer.Screen name="leaderboard" options={{ title: "Leaderboard" }} />
     </Drawer>
+    </>
   );
 }
 
