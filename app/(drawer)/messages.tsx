@@ -36,6 +36,7 @@ import {
 import { useProfiles } from "../../lib/community";
 import { useBlockedIds } from "../../lib/moderation";
 import ScreenHeader from "../../components/ScreenHeader";
+import GroupModal from "../../components/GroupModal";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
 
 type Tab = "chats" | "friends";
@@ -88,7 +89,9 @@ export default function MessagesScreen() {
   const profiles = useProfiles(otherIds);
 
   const friendIds = useMemo(() => new Set(friends.map((f) => f.uid)), [friends]);
+  const [groupModal, setGroupModal] = useState(false);
   const visibleThreads = threads.filter((t) => {
+    if (t.isGroup) return true;
     const other = t.participants.find((p) => p !== uid);
     return other && !blockedIds.has(other) && (t.lastMessage || t.updatedAt);
   });
@@ -179,6 +182,30 @@ export default function MessagesScreen() {
 
   // ---------------------------------------------------------------- chats
   const renderThread = ({ item }: { item: ChatThread }) => {
+    if (item.isGroup) {
+      const unread = !!uid && isUnread(item, uid);
+      const who =
+        item.lastSenderId === uid ? "You: " : item.lastSenderName ? `${item.lastSenderName}: ` : "";
+      return (
+        <Pressable style={[styles.card, unread && styles.cardUnread]} onPress={() => router.push(`/chat/${item.id}` as any)}>
+          <View style={[styles.avatarFallback, styles.groupAvatar]}>
+            <FontAwesome name="users" size={18} color="#f59e0b" />
+          </View>
+          <View style={styles.cardBody}>
+            <View style={styles.cardTop}>
+              <Text style={[styles.name, unread && styles.nameUnread]} numberOfLines={1}>
+                {item.name || "Group"}
+              </Text>
+              <Text style={[styles.time, unread && styles.timeUnread]}>{shortTime(item.updatedAt)}</Text>
+            </View>
+            <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={1}>
+              {item.lastMessage ? `${who}${item.lastMessage}` : `${item.participants.length} members`}
+            </Text>
+          </View>
+          {unread ? <View style={styles.unreadDot} /> : null}
+        </Pressable>
+      );
+    }
     const other = item.participants.find((p) => p !== uid)!;
     const data = item.participantData?.[other];
     const unread = !!uid && isUnread(item, uid);
@@ -421,10 +448,18 @@ export default function MessagesScreen() {
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
                 <Pressable style={styles.quickItem} onPress={() => setTab("friends")}>
                   <View style={styles.quickNew}>
-                    <FontAwesome name="pencil" size={16} color={tc("#0f1115")} />
+                    <FontAwesome name="pencil" size={16} color="#111318" />
                   </View>
                   <Text style={styles.quickName} numberOfLines={1}>
                     New
+                  </Text>
+                </Pressable>
+                <Pressable style={styles.quickItem} onPress={() => setGroupModal(true)}>
+                  <View style={styles.quickNew}>
+                    <FontAwesome name="users" size={16} color="#111318" />
+                  </View>
+                  <Text style={styles.quickName} numberOfLines={1}>
+                    Group
                   </Text>
                 </Pressable>
                 {friends
@@ -461,11 +496,20 @@ export default function MessagesScreen() {
           }
         />
       )}
+      <GroupModal
+        visible={groupModal}
+        onClose={() => setGroupModal(false)}
+        onDone={(id) => {
+          setGroupModal(false);
+          router.push(`/chat/${id}` as any);
+        }}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = themedStyles({
+  groupAvatar: { width: 48, height: 48, borderRadius: 24 },
   container: { flex: 1, backgroundColor: "#0f1115" },
   list: { paddingHorizontal: 20, paddingBottom: 40 },
 

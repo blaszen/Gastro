@@ -12,8 +12,17 @@ export type GroceryItem = {
   aisle?: string;
   recipeId?: string | null;
   recipeTitle?: string | null;
+  recipeImage?: string | null;
+  order?: number;
   createdAt?: any;
 };
+
+export const GENERAL = "My items";
+export const GENERAL_PREP = "General prep";
+
+/** Label for the dish an item belongs to. */
+export const dishOf = (i: GroceryItem) =>
+  i.recipeTitle || (i.list === "prep" ? GENERAL_PREP : GENERAL);
 
 export const AISLES = [
   "Produce",
@@ -51,12 +60,18 @@ export function guessAisle(name: string): string {
 export async function addItemsToList(
   uid: string,
   names: string[],
-  opts: { list?: ListType; recipeId?: string | null; recipeTitle?: string | null } = {}
+  opts: {
+    list?: ListType;
+    recipeId?: string | null;
+    recipeTitle?: string | null;
+    recipeImage?: string | null;
+  } = {}
 ) {
   const clean = names.map((n) => n.trim()).filter(Boolean).slice(0, 100);
   if (clean.length === 0) return 0;
   const batch = writeBatch(db);
-  clean.forEach((name) => {
+  const base = Date.now();
+  clean.forEach((name, i) => {
     const ref = doc(collection(db, "groceryItems"));
     batch.set(ref, {
       name: name.slice(0, 200),
@@ -66,6 +81,8 @@ export async function addItemsToList(
       aisle: guessAisle(name),
       recipeId: opts.recipeId ?? null,
       recipeTitle: opts.recipeTitle ?? null,
+      recipeImage: opts.recipeImage ?? null,
+      order: base + i, // keeps the recipe's ingredient order
       createdBy: uid,
       createdAt: serverTimestamp(),
     });
@@ -74,9 +91,38 @@ export async function addItemsToList(
   return clean.length;
 }
 
-/** Plain-text version of a list for sharing. */
-export function listToText(title: string, items: GroceryItem[]) {
+/** Plain-text version of a list for sharing, grouped like the screen. */
+export function listToText(title: string, items: GroceryItem[], groupBy: "dish" | "aisle" = "dish") {
   const open = items.filter((i) => !i.checked);
-  const lines = open.map((i) => `☐ ${i.quantity ? `${i.quantity} ` : ""}${i.name}`);
-  return `${title}\n\n${lines.join("\n")}${open.length === 0 ? "All done!" : ""}`;
+  if (open.length === 0) return `${title}\n\nAll done!`;
+  const groups = new Map<string, GroceryItem[]>();
+  open.forEach((i) => {
+    const key = groupBy === "aisle" ? i.aisle || "Other" : dishOf(i);
+    groups.set(key, [...(groups.get(key) || []), i]);
+  });
+  const blocks = [...groups.entries()].map(
+    ([k, list]) => `${k.toUpperCase()}\n${list.map((i) => `☐ ${i.quantity ? `${i.quantity} ` : ""}${i.name}`).join("\n")}`
+  );
+  return `${title}\n\n${blocks.join("\n\n")}`;
+}
+
+const PREP_VERBS: Record<string, string> = {
+  chopped: "chop", diced: "dice", minced: "mince", sliced: "slice", grated: "grate", zested: "zest",
+  juiced: "juice", peeled: "peel", crushed: "crush", shredded: "shred", julienned: "julienne",
+  cubed: "cube", halved: "halve", quartered: "quarter", trimmed: "trim", softened: "soften",
+  melted: "melt", beaten: "beat", rinsed: "rinse", drained: "drain", toasted: "toast", seeded: "seed",
+  deveined: "devein", pitted: "pit", torn: "tear", cut: "cut",
+};
+
+/** Turns an ingredient line into a prep task, e.g. "2 onions, diced" → "Dice 2 onions". */
+export function toPrepTask(ingredient: string) {
+  const [item, ...rest] = ingredient.split(",");
+  const how = rest.join(",").trim();
+  const m = how.match(/^((?:finely|roughly|thinly|coarsely|freshly|lightly)\s+)?([a-z]+)(?:\s+and\s+([a-z]+))?(.*)$/i);
+  const v1 = m && PREP_VERBS[m[2].toLowerCase()];
+  if (!m || !v1) return `Measure out ${ingredient.trim()}`;
+  const v2 = m[3] && PREP_VERBS[m[3].toLowerCase()];
+  const phrase = `${m[1] ? m[1].trim().toLowerCase() + " " : ""}${v1}${v2 ? ` and ${v2}` : ""}`;
+  const extra = (m[4] || "").trim();
+  return `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)} ${item.trim()}${extra ? ` ${extra}` : ""}`;
 }

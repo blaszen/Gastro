@@ -10,6 +10,8 @@ import { defineSecret } from "firebase-functions/params";
 import { logger } from "firebase-functions";
 import { initializeApp } from "firebase-admin/app";
 import { AggregateField, FieldValue, getFirestore, QueryDocumentSnapshot, Timestamp } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
+import { randomUUID } from "crypto";
 
 initializeApp();
 const db = getFirestore();
@@ -268,6 +270,178 @@ export const generateRecipe = onCall({ maxInstances: 10, timeoutSeconds: 60 }, a
   };
 });
 
+// ------------------------------------------------------------ AI photos
+// Every recipe gets a photo: if the cook doesn't add one, Gemini's image model
+// ("Nano Banana") makes a realistic food photo. Imagen was retired in 2026.
+const IMAGE_MODELS = ["gemini-3.1-flash-image", "gemini-2.5-flash-image"];
+const PHOTO_DAILY_LIMIT = 15;
+const MAX_PHOTO_ATTEMPTS = 2;
+
+function photoPrompt(title: string, description = "", ingredients: string[] = []) {
+  const keyIngredients = ingredients.slice(0, 8).join(", ");
+  return [
+    `A mouth-watering, realistic food photograph of "${title}".`,
+    description ? `The dish: ${description}` : "",
+    keyIngredients ? `Made with: ${keyIngredients}.` : "",
+    "Plated beautifully on a ceramic dish on a dark wooden table, soft natural window light,",
+    "shallow depth of field, shot from a 45-degree angle, appetizing and true to the recipe.",
+    "No text, no words, no watermark, no logos, no people, no hands.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+async function generateFoodImage(prompt: string): Promise<{ data: Buffer; mimeType: string }> {
+  const project = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
+  const token = await accessToken();
+  let lastError = "";
+  for (const model of IMAGE_MODELS) {
+    const url = `https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${model}:generateContent`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "4:3" } },
+      }),
+    });
+    if (!res.ok) {
+      lastError = `${model} ${res.status}: ${(await res.text()).slice(0, 500)}`;
+      logger.warn("Image model failed", { lastError });
+      continue;
+    }
+    const body: any = await res.json();
+    const part = (body?.candidates?.[0]?.content?.parts || []).find((p: any) => p.inlineData?.data);
+    if (part) {
+      return { data: Buffer.from(part.inlineData.data, "base64"), mimeType: part.inlineData.mimeType || "image/png" };
+    }
+    lastError = `${model}: no image in response (${body?.candidates?.[0]?.finishReason || "unknown"})`;
+    logger.warn("Image model returned no image", { lastError });
+  }
+  throw new Error(lastError || "No image model available");
+}
+
+/** Saves to Storage and returns a long-lived download URL (same form the app uses). */
+async function savePhoto(img: { data: Buffer; mimeType: string }, path: string) {
+  const bucket = getStorage().bucket();
+  const token = randomUUID();
+  const file = bucket.file(path);
+  await file.save(img.data, {
+    resumable: false,
+    metadata: {
+      contentType: img.mimeType,
+      cacheControl: "public, max-age=31536000",
+      metadata: { firebaseStorageDownloadTokens: token },
+    },
+  });
+  return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
+}
+
+const hasPhoto = (r: any) => typeof r?.imageUrl === "string" && r.imageUrl.trim().length > 0;
+
+/** Claims a recipe (so two workers don't both pay for an image), then adds a photo. */
+async function addPhotoToRecipe(recipeId: string) {
+  const ref = db.collection("recipes").doc(recipeId);
+  const claimed = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const r = snap.data();
+    if (!r || hasPhoto(r) || r.photoStatus === "generating") return null;
+    if ((r.photoAttempts || 0) >= MAX_PHOTO_ATTEMPTS) return null;
+    tx.update(ref, { photoStatus: "generating", photoAttempts: (r.photoAttempts || 0) + 1 });
+    return r;
+  });
+  if (!claimed) return false;
+
+  try {
+    const ingredients = Array.isArray(claimed.ingredients) ? claimed.ingredients.map(String) : [];
+    const img = await generateFoodImage(
+      photoPrompt(String(claimed.title || "a home-cooked dish"), String(claimed.description || ""), ingredients)
+    );
+    const ext = img.mimeType.includes("jpeg") ? "jpg" : "png";
+    const url = await savePhoto(img, `recipeImages/${claimed.userId || "system"}/ai-${recipeId}-${Date.now()}.${ext}`);
+    // Don't overwrite a photo the cook added while we were generating.
+    await db.runTransaction(async (tx) => {
+      const r = (await tx.get(ref)).data();
+      if (!r) return;
+      if (hasPhoto(r)) tx.update(ref, { photoStatus: "done" });
+      else tx.update(ref, { imageUrl: url, aiPhoto: true, photoStatus: "done" });
+    });
+    return true;
+  } catch (err) {
+    logger.error("Recipe photo failed", { recipeId, err: String(err) });
+    await ref.update({ photoStatus: "failed" }).catch(() => {});
+    return false;
+  }
+}
+
+// New or edited recipe without a photo → make one.
+export const autoRecipePhoto = onDocumentWritten(
+  { document: "recipes/{recipeId}", timeoutSeconds: 120, memory: "512MiB" },
+  async (event) => {
+    const after = event.data?.after.data();
+    if (!after || hasPhoto(after)) return;
+    if (after.photoStatus === "generating") return;
+    if ((after.photoAttempts || 0) >= MAX_PHOTO_ATTEMPTS) return;
+    await addPhotoToRecipe(event.params.recipeId);
+  }
+);
+
+// Backfill recipes created before photos were automatic, and retry failures.
+export const backfillRecipePhotos = onSchedule(
+  { schedule: "every 6 hours", timeoutSeconds: 540, memory: "512MiB" },
+  async () => {
+    const snap = await db.collection("recipes").select("imageUrl", "photoStatus", "photoAttempts").get();
+    const todo = snap.docs.filter((d) => {
+      const r = d.data();
+      return !hasPhoto(r) && r.photoStatus !== "generating" && (r.photoAttempts || 0) < MAX_PHOTO_ATTEMPTS;
+    });
+    const started = Date.now();
+    let done = 0;
+    for (const d of todo) {
+      if (Date.now() - started > 480000) break; // stay inside the timeout
+      if (await addPhotoToRecipe(d.id)) done++;
+    }
+    logger.info("Recipe photo backfill", { missing: todo.length, added: done });
+  }
+);
+
+// Create tab: preview a photo for an AI recipe before it's saved.
+export const generateRecipePhoto = onCall(
+  { maxInstances: 10, timeoutSeconds: 120, memory: "512MiB" },
+  async (req) => {
+    const uid = req.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Sign in to generate photos.");
+    const title = String(req.data?.title || "").trim().slice(0, 120);
+    if (title.length < 2) throw new HttpsError("invalid-argument", "Add a recipe title first.");
+    const description = String(req.data?.description || "").trim().slice(0, 400);
+    const ingredients = (Array.isArray(req.data?.ingredients) ? req.data.ingredients : [])
+      .map((s: unknown) => String(s).slice(0, 80))
+      .slice(0, 12);
+
+    const day = new Date().toISOString().slice(0, 10);
+    const usageRef = db.collection(AI_USAGE_COLLECTION).doc(`${uid}_${day}_photo`);
+    const used = await db.runTransaction(async (tx) => {
+      const n = ((await tx.get(usageRef)).data()?.count as number) || 0;
+      if (n >= PHOTO_DAILY_LIMIT) return n;
+      tx.set(usageRef, { uid, day, count: n + 1, expiresAt: Timestamp.fromMillis(Date.now() + 3 * 86400000) });
+      return n;
+    });
+    if (used >= PHOTO_DAILY_LIMIT) {
+      throw new HttpsError("resource-exhausted", "You've made all your AI photos for today. Try again tomorrow.");
+    }
+
+    try {
+      const img = await generateFoodImage(photoPrompt(title, description, ingredients));
+      const ext = img.mimeType.includes("jpeg") ? "jpg" : "png";
+      const imageUrl = await savePhoto(img, `recipeImages/${uid}/ai-preview-${Date.now()}.${ext}`);
+      return { imageUrl, remaining: PHOTO_DAILY_LIMIT - used - 1 };
+    } catch (err) {
+      logger.error("Photo preview failed", { err: String(err) });
+      throw new HttpsError("internal", "Couldn't create a photo right now. We'll add one when you save.");
+    }
+  }
+);
+
 // ------------------------------------------------------------ Leaderboard
 // Contribution points live on users/{uid}: points + stats {recipes, saves,
 // lessons}. Always recomputed from source data (never incremented), so they
@@ -396,13 +570,27 @@ export const pushOnMessage = onDocumentCreated("chats/{threadId}/messages/{messa
   const sender = data?.senderId as string | undefined;
   if (!sender) return;
   const { threadId } = event.params;
-  const recipients = threadId.split("_").filter((u) => u && u !== sender);
+  const isGroup = threadId.startsWith("g-");
+  let recipients: string[];
+  let groupName = "";
+  if (isGroup) {
+    const chat = (await db.collection("chats").doc(threadId).get()).data() || {};
+    recipients = ((chat.participants as string[]) || []).filter((u) => u && u !== sender);
+    groupName = String(chat.name || "Group");
+  } else {
+    recipients = threadId.split("_").filter((u) => u && u !== sender);
+  }
   const name = await displayName(sender);
   const text = String(data?.text || "").trim();
+  const body = clip(text || "Sent you a message", 140);
   await Promise.all(
     recipients.map(async (to) => {
       if (await hasBlocked(to, sender)) return;
-      await sendPush(to, { title: name, body: clip(text || "Sent you a message", 140), url: `/chat/${threadId}` });
+      await sendPush(to, {
+        title: isGroup ? groupName : name,
+        body: isGroup ? `${name.split(" ")[0]}: ${body}` : body,
+        url: `/chat/${threadId}`,
+      });
     })
   );
 });

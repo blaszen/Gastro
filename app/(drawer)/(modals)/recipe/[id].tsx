@@ -16,7 +16,7 @@ import { doc, onSnapshot, deleteDoc } from "firebase/firestore";
 import { ref as storageRef, deleteObject } from "firebase/storage";
 import { MaterialCommunityIcons, Ionicons, FontAwesome } from "@expo/vector-icons";
 import { db, auth, storage } from "../../../../lib/firebase";
-import { addItemsToList } from "../../../../lib/grocery";
+import { addItemsToList, toPrepTask } from "../../../../lib/grocery";
 import { REPORT_REASONS, blockUser, reportRecipe } from "../../../../lib/moderation";
 import { useFavoriteIds } from "../../../../lib/community";
 import { toggleFavoriteRecipe } from "../../../../lib/favorites";
@@ -33,7 +33,7 @@ export default function RecipeModal() {
   const [loading, setLoading] = useState(true);
   const [shareModalVisible, setShareModalVisible] = useState(false);
 
-  const [busy, setBusy] = useState<"grocery" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"grocery" | "prep" | "delete" | null>(null);
   const isOwner = !!recipe && recipe.userId === auth.currentUser?.uid;
   const favoriteIds = useFavoriteIds(auth.currentUser?.uid);
   const isFav = favoriteIds.has(String(id));
@@ -79,6 +79,7 @@ export default function RecipeModal() {
         list: "grocery",
         recipeId: typeof id === "string" ? id : null,
         recipeTitle: recipe?.title || null,
+        recipeImage: recipe?.imageUrl || null,
       });
       Alert.alert(
         "Added to grocery list",
@@ -91,6 +92,29 @@ export default function RecipeModal() {
     } catch (err) {
       console.error("Add to grocery failed:", err);
       Alert.alert("Error", "Couldn't add ingredients to your list.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleAddToPrep = async () => {
+    const uid = auth.currentUser?.uid;
+    if (!uid || ingredientsList.length === 0) return;
+    setBusy("prep");
+    try {
+      const count = await addItemsToList(uid, ingredientsList.map(toPrepTask), {
+        list: "prep",
+        recipeId: typeof id === "string" ? id : null,
+        recipeTitle: recipe?.title || null,
+        recipeImage: recipe?.imageUrl || null,
+      });
+      Alert.alert("Added to prep list", `${count} prep task${count === 1 ? "" : "s"} for ${recipe?.title || "this dish"}.`, [
+        { text: "OK", style: "cancel" },
+        { text: "View Prep", onPress: () => router.push("/grocery" as any) },
+      ]);
+    } catch (err) {
+      console.error("Add to prep failed:", err);
+      Alert.alert("Error", "Couldn't add prep tasks.");
     } finally {
       setBusy(null);
     }
@@ -252,9 +276,9 @@ export default function RecipeModal() {
           <Pressable
             onPress={() => setShareModalVisible(true)}
             style={styles.closeBtn}
-            accessibilityLabel="Send to a friend"
+            accessibilityLabel="Share recipe"
           >
-            <FontAwesome name="paper-plane-o" size={15} color={tc("#f4f4f5")} />
+            <Ionicons name="share-outline" size={17} color={tc("#f4f4f5")} />
           </Pressable>
           {!isOwner ? (
             <Pressable
@@ -349,6 +373,13 @@ export default function RecipeModal() {
               </>
             )}
           </Pressable>
+          <Pressable
+            style={styles.iconAction}
+            onPress={() => setShareModalVisible(true)}
+            accessibilityLabel="Share recipe"
+          >
+            <Ionicons name="share-outline" size={18} color="#f59e0b" />
+          </Pressable>
           {isOwner ? (
             <>
               <Pressable
@@ -374,6 +405,21 @@ export default function RecipeModal() {
             </>
           ) : null}
         </View>
+
+        <Pressable
+          style={[styles.prepAction, (busy || ingredientsList.length === 0) && styles.disabled]}
+          onPress={handleAddToPrep}
+          disabled={!!busy || ingredientsList.length === 0}
+        >
+          {busy === "prep" ? (
+            <ActivityIndicator size="small" color="#f59e0b" />
+          ) : (
+            <>
+              <MaterialCommunityIcons name="knife" size={16} color="#f59e0b" />
+              <Text style={styles.prepActionText}>Prep this dish</Text>
+            </>
+          )}
+        </Pressable>
 
         {/* Ingredients Section */}
         <View style={styles.sectionContainer}>
@@ -427,6 +473,12 @@ export default function RecipeModal() {
         recipe={{
           id: (typeof id === "string" ? id : "") || "",
           title: recipe.title || "Untitled Recipe",
+          createdBy: formatAuthorName(recipe.createdBy),
+          ingredients: ingredientsList,
+          instructions: recipe.instructions,
+          prepTimeMinutes: recipe.prepTimeMinutes,
+          servings: recipe.servings,
+          imageUrl: recipe.imageUrl,
         }}
       />
     </SafeAreaView>
@@ -485,6 +537,20 @@ const styles = themedStyles({
     alignItems: "center",
     justifyContent: "center",
   },
+  prepAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    height: 44,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#f59e0b55",
+    backgroundColor: "#f59e0b14",
+    marginTop: -12,
+    marginBottom: 16,
+  },
+  prepActionText: { color: "#f59e0b", fontSize: 14, fontWeight: "800" },
   iconActionDanger: { borderColor: "rgba(239, 68, 68, 0.3)" },
   safeArea: {
     flex: 1,

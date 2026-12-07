@@ -21,6 +21,7 @@ import { fetchUserFavorites, toggleFavoriteRecipe } from "../../../lib/favorites
 import { getRecipeInformation } from "../../../lib/spoonacular";
 import { useRouter } from "expo-router";
 import TabHeader from "../../../components/TabHeader";
+import SearchBar, { matchesRecipe } from "../../../components/SearchBar";
 import RecipeImage from "../../../components/RecipeImage";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../../lib/theme";
 
@@ -60,6 +61,7 @@ export default function FavoritesScreen() {
   useThemeMode();
   const router = useRouter();
   const [favorites, setFavorites] = useState<Recipe[]>([]);
+  const [term, setTerm] = useState("");
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
@@ -154,6 +156,8 @@ export default function FavoritesScreen() {
         style={styles.container}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -163,6 +167,12 @@ export default function FavoritesScreen() {
           />
         }
       >
+        {favorites.length > 0 ? (
+          <View style={{ marginBottom: 16 }}>
+            <SearchBar value={term} onChangeText={setTerm} placeholder="Search your favorites" />
+          </View>
+        ) : null}
+
         {/* LOADING STATE */}
         {loading && !refreshing && (
           <View style={styles.loaderBox}>
@@ -183,10 +193,21 @@ export default function FavoritesScreen() {
           </View>
         )}
 
+        {!loading && favorites.length > 0 && term.trim() && !favorites.some((f: any) => matchesRecipe({ ...f.item, ...f, title: f.title || f.recipeTitle || f.name || f.item?.title }, term)) ? (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyTitle}>No matches</Text>
+            <Text style={styles.emptySubtext}>Nothing in your favorites matches “{term.trim()}”.</Text>
+          </View>
+        ) : null}
+
         {/* FAVORITES GRID LIST */}
         {!loading && favorites.length > 0 && (
           <View style={styles.gridContainer}>
-            {favorites.map((recipe: any, index: number) => {
+            {favorites
+              .filter((f: any) =>
+                matchesRecipe({ ...f.item, ...f, title: f.title || f.recipeTitle || f.name || f.item?.title }, term)
+              )
+              .map((recipe: any, index: number) => {
               const targetId = recipe.recipeId || recipe.id;
               const itemKey = targetId ? `fav-${targetId}` : `fav-idx-${index}`;
 

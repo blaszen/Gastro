@@ -108,16 +108,52 @@ service cloud.firestore {
       return signedIn() && request.auth.uid in threadId.split('_');
     }
 
+    // Group chats use ids "g-<random>" and keep membership in `participants`.
+    function isGroupId(threadId) {
+      return threadId.matches('g-[A-Za-z0-9]+');
+    }
+    function groupMember(threadId) {
+      return signedIn()
+        && request.auth.uid in get(/databases/$(database)/documents/chats/$(threadId)).data.participants;
+    }
+
     match /chats/{threadId} {
-      allow read: if inThread(threadId);
-      allow create, update: if inThread(threadId)
+      allow read: if inThread(threadId)
+        || (isGroupId(threadId) && signedIn() && request.auth.uid in resource.data.participants);
+
+      // 1:1 threads
+      allow create, update: if !isGroupId(threadId) && inThread(threadId)
         && request.resource.data.participants.hasOnly(threadId.split('_'))
         && request.resource.data.participants.size() == 2;
+
+      // Groups: the creator becomes admin and must be a member.
+      allow create: if isGroupId(threadId) && signedIn()
+        && request.resource.data.isGroup == true
+        && request.resource.data.createdBy == request.auth.uid
+        && request.auth.uid in request.resource.data.participants
+        && request.resource.data.participants.size() <= 50
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 60;
+      // Members can post/rename; only the admin changes membership, except
+      // that anyone can remove themselves (leave).
+      allow update: if isGroupId(threadId) && signedIn()
+        && request.auth.uid in resource.data.participants
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.isGroup == true
+        && request.resource.data.participants.size() <= 50
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 60
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['participants'])
+          || request.auth.uid == resource.data.createdBy
+          || request.resource.data.participants.toSet()
+               == resource.data.participants.toSet().difference([request.auth.uid].toSet())
+        );
       allow delete: if false;
 
       match /messages/{messageId} {
-        allow read: if inThread(threadId);
-        allow create: if inThread(threadId)
+        allow read: if inThread(threadId) || (isGroupId(threadId) && groupMember(threadId));
+        allow create: if (inThread(threadId) || (isGroupId(threadId) && groupMember(threadId)))
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.text is string
           && request.resource.data.text.size() <= 5000;

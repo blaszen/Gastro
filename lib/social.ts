@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -11,6 +13,7 @@ import {
   query,
   setDoc,
   startAt,
+  updateDoc,
   where,
 } from "firebase/firestore";
 import { User } from "firebase/auth";
@@ -28,6 +31,10 @@ export type ChefResult = { uid: string; displayName?: string; email?: string; ph
 export type ChatThread = {
   id: string;
   participants: string[];
+  isGroup?: boolean;
+  name?: string;
+  createdBy?: string;
+  lastSenderName?: string;
   participantData?: Record<string, { displayName?: string; photoURL?: string; email?: string }>;
   lastMessage?: string;
   lastSenderId?: string;
@@ -36,6 +43,9 @@ export type ChatThread = {
 };
 
 export const threadIdFor = (a: string, b: string) => [a, b].sort().join("_");
+
+/** Group chat ids look like "g-<random>"; 1:1 ids are "<uidA>_<uidB>". */
+export const isGroupId = (id?: string | null) => !!id && id.startsWith("g-");
 
 /**
  * Keeps the signed-in user's public profile doc current (name, photo and a
@@ -230,11 +240,84 @@ export function useUnreadChatCount(uid?: string | null) {
 }
 
 export async function markThreadRead(threadId: string, uid: string) {
+  const read = { lastRead: { [uid]: new Date().toISOString() } };
   await setDoc(
     doc(db, "chats", threadId),
-    { participants: threadId.split("_"), lastRead: { [uid]: new Date().toISOString() } },
+    isGroupId(threadId) ? read : { participants: threadId.split("_"), ...read },
     { merge: true }
   ).catch(() => {});
+}
+
+/** Updates a thread's preview after a message is sent (1:1 or group). */
+export async function touchThread(threadId: string, me: User, preview: string) {
+  const now = new Date().toISOString();
+  await setDoc(
+    doc(db, "chats", threadId),
+    {
+      ...(isGroupId(threadId) ? {} : { participants: threadId.split("_") }),
+      lastMessage: preview.slice(0, 120),
+      lastSenderId: me.uid,
+      lastSenderName: (me.displayName || "Chef").split(" ")[0],
+      updatedAt: now,
+      lastRead: { [me.uid]: now },
+    },
+    { merge: true }
+  );
+}
+
+// ---------------------------------------------------------------- groups
+
+export type GroupMember = { uid: string; displayName?: string; photoURL?: string };
+
+const memberData = (m: GroupMember) => ({
+  displayName: m.displayName || "Chef",
+  photoURL: m.photoURL || "",
+});
+
+export const MAX_GROUP_SIZE = 50;
+
+/** Creates a group chat (the creator is its admin) and returns its id. */
+export async function createGroup(me: User, name: string, members: GroupMember[]) {
+  const ref = doc(collection(db, "chats"));
+  const id = `g-${ref.id}`;
+  const everyone = [{ uid: me.uid, displayName: me.displayName || "Chef", photoURL: me.photoURL || "" }, ...members]
+    .filter((m, i, all) => all.findIndex((x) => x.uid === m.uid) === i)
+    .slice(0, MAX_GROUP_SIZE);
+  const now = new Date().toISOString();
+  await setDoc(doc(db, "chats", id), {
+    isGroup: true,
+    name: name.trim().slice(0, 60) || "Kitchen Crew",
+    createdBy: me.uid,
+    createdAt: now,
+    participants: everyone.map((m) => m.uid),
+    participantData: Object.fromEntries(everyone.map((m) => [m.uid, memberData(m)])),
+    lastMessage: `${(me.displayName || "Chef").split(" ")[0]} created the group`,
+    lastSenderId: me.uid,
+    updatedAt: now,
+    lastRead: { [me.uid]: now },
+  });
+  return id;
+}
+
+/** Admin only (enforced by Firestore rules). */
+export async function addGroupMembers(threadId: string, members: GroupMember[]) {
+  if (!members.length) return;
+  const update: Record<string, any> = { participants: arrayUnion(...members.map((m) => m.uid)) };
+  members.forEach((m) => (update[`participantData.${m.uid}`] = memberData(m)));
+  await updateDoc(doc(db, "chats", threadId), update);
+}
+
+/** Admin only. */
+export async function removeGroupMember(threadId: string, uid: string) {
+  await updateDoc(doc(db, "chats", threadId), { participants: arrayRemove(uid) });
+}
+
+export async function leaveGroup(threadId: string, uid: string) {
+  await updateDoc(doc(db, "chats", threadId), { participants: arrayRemove(uid) });
+}
+
+export async function renameGroup(threadId: string, name: string) {
+  await updateDoc(doc(db, "chats", threadId), { name: name.trim().slice(0, 60) || "Kitchen Crew" });
 }
 
 export const shortTime = (iso?: string) => {

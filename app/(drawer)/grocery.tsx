@@ -14,7 +14,11 @@ import {
   StatusBar,
   Share,
   Modal,
+  Image,
+  ScrollView,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useRouter } from "expo-router";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
@@ -31,7 +35,16 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { db, auth } from "../../lib/firebase";
-import { AISLES, GroceryItem, ListType, guessAisle, listToText } from "../../lib/grocery";
+import {
+  AISLES,
+  GENERAL,
+  GENERAL_PREP,
+  GroceryItem,
+  ListType,
+  dishOf,
+  guessAisle,
+  listToText,
+} from "../../lib/grocery";
 import ScreenHeader from "../../components/ScreenHeader";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
 
@@ -51,6 +64,19 @@ export default function GroceryScreen() {
   const [editing, setEditing] = useState<GroceryItem | null>(null);
   const [editName, setEditName] = useState("");
   const [editQty, setEditQty] = useState("");
+  const router = useRouter();
+  // Grocery can be read by recipe (what am I cooking) or by aisle (in the store).
+  const [groupBy, setGroupBy] = useState<"dish" | "aisle">("dish");
+  // Prep tasks you type go under this dish.
+  const [prepDish, setPrepDish] = useState(GENERAL_PREP);
+
+  useEffect(() => {
+    AsyncStorage.getItem("gastro.groceryGroupBy").then((v) => v === "aisle" && setGroupBy("aisle"));
+  }, []);
+  const changeGroupBy = (v: "dish" | "aisle") => {
+    setGroupBy(v);
+    AsyncStorage.setItem("gastro.groceryGroupBy", v).catch(() => {});
+  };
 
   // Real-time listener for this user's items
   useEffect(() => {
@@ -78,6 +104,8 @@ export default function GroceryScreen() {
               aisle: data.aisle || guessAisle(data.name || ""),
               recipeId: data.recipeId ?? null,
               recipeTitle: data.recipeTitle ?? null,
+              recipeImage: data.recipeImage ?? null,
+              order: typeof data.order === "number" ? data.order : undefined,
               createdAt: data.createdAt,
             } as GroceryItem;
           })
@@ -95,25 +123,83 @@ export default function GroceryScreen() {
   const completedCount = listItems.filter((i) => i.checked).length;
   const progress = listItems.length ? (completedCount / listItems.length) * 100 : 0;
 
-  // Grocery groups by aisle; prep groups by recipe. Checked items sink to the end.
+  // Group by dish (recipe) or, for grocery, by store aisle. Checked items sink.
+  const byDish = activeList === "prep" || groupBy === "dish";
   const sections = useMemo(() => {
     const groups = new Map<string, GroceryItem[]>();
     listItems.forEach((item) => {
-      const key =
-        activeList === "grocery" ? item.aisle || "Other" : item.recipeTitle || "General prep";
+      const key = byDish ? dishOf(item) : item.aisle || "Other";
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(item);
     });
-    const order =
-      activeList === "grocery"
-        ? (a: string, b: string) => AISLES.indexOf(a as any) - AISLES.indexOf(b as any)
-        : (a: string, b: string) =>
-            a === "General prep" ? -1 : b === "General prep" ? 1 : a.localeCompare(b);
-    return [...groups.keys()].sort(order).map((title) => ({
-      title,
-      data: groups.get(title)!.sort((a, b) => Number(a.checked) - Number(b.checked)),
-    }));
-  }, [listItems, activeList]);
+    const general = activeList === "prep" ? GENERAL_PREP : GENERAL;
+    const newest = (list: GroceryItem[]) =>
+      Math.max(...list.map((i) => i.order || i.createdAt?.toMillis?.() || 0));
+    const keys = [...groups.keys()];
+    if (byDish) {
+      // Dishes with things left first (newest first), finished dishes last, loose items at the end.
+      keys.sort((a, b) => {
+        if (a === general) return 1;
+        if (b === general) return -1;
+        const doneA = groups.get(a)!.every((i) => i.checked);
+        const doneB = groups.get(b)!.every((i) => i.checked);
+        if (doneA !== doneB) return doneA ? 1 : -1;
+        return newest(groups.get(b)!) - newest(groups.get(a)!);
+      });
+    } else {
+      keys.sort((a, b) => AISLES.indexOf(a as any) - AISLES.indexOf(b as any));
+    }
+    const ts = (i: GroceryItem) => i.order || i.createdAt?.toMillis?.() || Number.MAX_SAFE_INTEGER;
+    return keys.map((title) => {
+      const data = groups.get(title)!.sort((a, b) => Number(a.checked) - Number(b.checked) || ts(a) - ts(b));
+      const first = data.find((i) => i.recipeId) || data[0];
+      return {
+        title,
+        data,
+        recipeId: byDish ? first?.recipeId || null : null,
+        recipeImage: byDish ? data.find((i) => i.recipeImage)?.recipeImage || null : null,
+        isGeneral: byDish && title === general,
+        left: data.filter((i) => !i.checked).length,
+      };
+    });
+  }, [listItems, activeList, byDish]);
+
+  // Dishes you can file a new prep task under.
+  const prepDishes = useMemo(() => {
+    const names = new Set<string>([GENERAL_PREP]);
+    items.forEach((i) => {
+      if (i.recipeTitle) names.add(i.recipeTitle);
+    });
+    if (prepDish) names.add(prepDish);
+    return [...names];
+  }, [items, prepDish]);
+
+  const newDish = () => {
+    Alert.prompt?.(
+      "New dish",
+      "What are you prepping for?",
+      (v) => v?.trim() && setPrepDish(v.trim().slice(0, 80)),
+      "plain-text"
+    );
+  };
+
+  const dishMenu = (section: { title: string; data: GroceryItem[]; recipeId: string | null }) => {
+    const open = section.data.filter((i) => !i.checked);
+    Alert.alert(section.title, undefined, [
+      ...(section.recipeId
+        ? [{ text: "Open Recipe", onPress: () => router.push(`/recipe/${section.recipeId}` as any) }]
+        : []),
+      ...(open.length
+        ? [{ text: "Check All", onPress: () => batchUpdate(open, "check") }]
+        : [{ text: "Uncheck All", onPress: () => batchUpdate(section.data, "uncheck") }]),
+      {
+        text: "Remove This Dish",
+        style: "destructive" as const,
+        onPress: () => batchUpdate(section.data, "delete"),
+      },
+      { text: "Cancel", style: "cancel" as const },
+    ]);
+  };
 
   const addItem = async () => {
     const name = newName.trim();
@@ -128,7 +214,7 @@ export default function GroceryScreen() {
         list: activeList,
         aisle: guessAisle(name),
         recipeId: null,
-        recipeTitle: null,
+        recipeTitle: activeList === "prep" && prepDish !== GENERAL_PREP ? prepDish : null,
         createdBy: uid,
         createdAt: serverTimestamp(),
       });
@@ -181,7 +267,7 @@ export default function GroceryScreen() {
     }
   };
 
-  const batchUpdate = async (targets: GroceryItem[], op: "delete" | "uncheck") => {
+  const batchUpdate = async (targets: GroceryItem[], op: "delete" | "uncheck" | "check") => {
     if (targets.length === 0) return;
     try {
       // Firestore batches hold up to 500 writes.
@@ -190,7 +276,7 @@ export default function GroceryScreen() {
         targets.slice(i, i + 450).forEach((t) => {
           const ref = doc(db, "groceryItems", t.id);
           if (op === "delete") batch.delete(ref);
-          else batch.update(ref, { checked: false });
+          else batch.update(ref, { checked: op === "check" });
         });
         await batch.commit();
       }
@@ -210,7 +296,8 @@ export default function GroceryScreen() {
           Share.share({
             message: listToText(
               activeList === "grocery" ? "🛒 Grocery List" : "🔪 Prep List",
-              listItems
+              listItems,
+              byDish ? "dish" : "aisle"
             ),
           }).catch(() => {}),
       },
@@ -290,6 +377,59 @@ export default function GroceryScreen() {
           </View>
         )}
 
+        {activeList === "grocery" && listItems.length > 0 ? (
+          <View style={styles.groupRow}>
+            <Text style={styles.groupLabel}>Group by</Text>
+            {(["dish", "aisle"] as const).map((g) => (
+              <Pressable
+                key={g}
+                style={[styles.groupChip, groupBy === g && styles.groupChipActive]}
+                onPress={() => changeGroupBy(g)}
+              >
+                <FontAwesome
+                  name={g === "dish" ? "cutlery" : "shopping-cart"}
+                  size={11}
+                  color={groupBy === g ? "#111318" : tc("#a1a1aa")}
+                />
+                <Text style={[styles.groupChipText, groupBy === g && styles.groupChipTextActive]}>
+                  {g === "dish" ? "Recipe" : "Store aisle"}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+
+        {activeList === "prep" ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.dishChips}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text style={styles.groupLabel}>Prepping for</Text>
+            {prepDishes.map((d) => (
+              <Pressable
+                key={d}
+                style={[styles.groupChip, prepDish === d && styles.groupChipActive]}
+                onPress={() => setPrepDish(d)}
+              >
+                <Text
+                  style={[styles.groupChipText, prepDish === d && styles.groupChipTextActive]}
+                  numberOfLines={1}
+                >
+                  {d}
+                </Text>
+              </Pressable>
+            ))}
+            {Platform.OS === "ios" ? (
+              <Pressable style={styles.groupChip} onPress={newDish}>
+                <FontAwesome name="plus" size={10} color="#f59e0b" />
+                <Text style={[styles.groupChipText, { color: "#f59e0b" }]}>New dish</Text>
+              </Pressable>
+            ) : null}
+          </ScrollView>
+        ) : null}
+
         {/* Add bar */}
         <View style={styles.inputContainer}>
           <TextInput
@@ -303,7 +443,13 @@ export default function GroceryScreen() {
           />
           <TextInput
             style={[styles.input, { flex: 1 }]}
-            placeholder={activeList === "grocery" ? "Add an item…" : "Add a prep task…"}
+            placeholder={
+              activeList === "grocery"
+                ? "Add an item…"
+                : prepDish === GENERAL_PREP
+                ? "Add a prep task…"
+                : `Add a task for ${prepDish}…`
+            }
             placeholderTextColor="#71717a"
             value={newName}
             onChangeText={setNewName}
@@ -333,11 +479,48 @@ export default function GroceryScreen() {
             showsVerticalScrollIndicator={false}
             stickySectionHeadersEnabled={false}
             keyboardShouldPersistTaps="handled"
-            renderSectionHeader={({ section }) => (
-              <Text style={styles.sectionHeader}>
-                {section.title} · {section.data.filter((i) => !i.checked).length}
-              </Text>
-            )}
+            renderSectionHeader={({ section }) =>
+              byDish && !section.isGeneral ? (
+                <Pressable
+                  style={styles.dishHeader}
+                  onPress={() => (section.recipeId ? router.push(`/recipe/${section.recipeId}` as any) : dishMenu(section))}
+                  onLongPress={() => dishMenu(section)}
+                >
+                  {section.recipeImage?.startsWith("http") ? (
+                    <Image source={{ uri: section.recipeImage }} style={styles.dishThumb} />
+                  ) : (
+                    <View style={[styles.dishThumb, styles.dishThumbFallback]}>
+                      <FontAwesome name={activeList === "prep" ? "cutlery" : "shopping-basket"} size={16} color="#f59e0b" />
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.dishTitle} numberOfLines={1}>
+                      {section.title}
+                    </Text>
+                    <Text style={styles.dishSub}>
+                      {section.left === 0
+                        ? activeList === "prep" ? "All prepped ✓" : "All in the cart ✓"
+                        : `${section.left} of ${section.data.length} ${activeList === "prep" ? "tasks" : "items"} left`}
+                    </Text>
+                    <View style={styles.dishBar}>
+                      <View
+                        style={[
+                          styles.dishBarFill,
+                          { width: `${((section.data.length - section.left) / section.data.length) * 100}%` },
+                        ]}
+                      />
+                    </View>
+                  </View>
+                  <Pressable onPress={() => dishMenu(section)} hitSlop={10} style={styles.dishMenuBtn} accessibilityLabel="Dish options">
+                    <Ionicons name="ellipsis-horizontal" size={16} color={tc("#a1a1aa")} />
+                  </Pressable>
+                </Pressable>
+              ) : (
+                <Text style={styles.sectionHeader}>
+                  {section.title} · {section.left}
+                </Text>
+              )
+            }
             renderItem={({ item }) => (
               <View style={[styles.card, item.checked && styles.cardChecked]}>
                 <Pressable
@@ -359,9 +542,13 @@ export default function GroceryScreen() {
                     {item.quantity ? <Text style={styles.qtyText}>{item.quantity} </Text> : null}
                     {item.name}
                   </Text>
-                  {activeList === "grocery" && item.recipeTitle ? (
+                  {activeList === "grocery" && !byDish && item.recipeTitle ? (
                     <Text style={styles.sourceText} numberOfLines={1}>
                       for {item.recipeTitle}
+                    </Text>
+                  ) : activeList === "grocery" && byDish && item.aisle && item.aisle !== "Other" ? (
+                    <Text style={styles.sourceText} numberOfLines={1}>
+                      {item.aisle}
                     </Text>
                   ) : null}
                 </Pressable>
@@ -385,12 +572,12 @@ export default function GroceryScreen() {
                   />
                 </View>
                 <Text style={styles.emptyTitle}>
-                  {activeList === "grocery" ? "Nothing to buy yet" : "No prep tasks yet"}
+                  {activeList === "grocery" ? "Nothing to buy yet" : "Nothing to prep yet"}
                 </Text>
                 <Text style={styles.emptySubtitle}>
                   {activeList === "grocery"
                     ? "Add items above, or open any recipe and tap “Add to Grocery List”."
-                    : "Add tasks like “Dice 2 onions” or “Marinate chicken overnight”."}
+                    : "Open a recipe and tap “Prep this dish”, or pick a dish above and add tasks like “Marinate chicken overnight”."}
                 </Text>
               </View>
             }
@@ -532,6 +719,43 @@ const styles = themedStyles({
   addBtnDisabled: { opacity: 0.4 },
 
   listContent: { paddingHorizontal: 20, paddingBottom: 40 },
+  groupRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, marginBottom: 10 },
+  dishChips: { alignItems: "center", gap: 8, paddingHorizontal: 20, paddingBottom: 10 },
+  groupLabel: { color: "#71717a", fontSize: 12, fontWeight: "700" },
+  groupChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "#181b20",
+    borderWidth: 1,
+    borderColor: "#27272a",
+    maxWidth: 200,
+  },
+  groupChipActive: { backgroundColor: "#f59e0b", borderColor: "#f59e0b" },
+  groupChipText: { color: "#a1a1aa", fontSize: 12, fontWeight: "700" },
+  groupChipTextActive: { color: "#111318" },
+  dishHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 18,
+    marginBottom: 8,
+    padding: 10,
+    borderRadius: 16,
+    backgroundColor: "#181b20",
+    borderWidth: 1,
+    borderColor: "#f59e0b40",
+  },
+  dishThumb: { width: 48, height: 48, borderRadius: 12 },
+  dishThumbFallback: { backgroundColor: "#0f1115", alignItems: "center", justifyContent: "center" },
+  dishTitle: { color: "#f4f4f5", fontSize: 16, fontWeight: "900" },
+  dishSub: { color: "#a1a1aa", fontSize: 12, fontWeight: "600", marginTop: 2 },
+  dishBar: { height: 4, borderRadius: 2, backgroundColor: "#27272a", marginTop: 6, overflow: "hidden" },
+  dishBarFill: { height: 4, backgroundColor: "#f59e0b" },
+  dishMenuBtn: { padding: 6 },
   sectionHeader: {
     color: "#a1a1aa",
     fontSize: 12,

@@ -29,6 +29,23 @@ export async function generateRecipe(prompt: string): Promise<AiRecipe> {
   }
 }
 
+const photoFn = httpsCallable<
+  { title: string; ingredients: string[] },
+  { imageUrl: string; remaining: number }
+>(getFunctions(app), "generateRecipePhoto", { timeout: 130000 });
+
+/** Makes a realistic AI food photo for a draft recipe. */
+export async function generateRecipePhoto(title: string, ingredients: string[] = []) {
+  try {
+    const res = await photoFn({ title, ingredients: ingredients.slice(0, 12) });
+    return res.data;
+  } catch (err: any) {
+    const code = String(err?.code || "");
+    if (code.includes("resource-exhausted") || code.includes("invalid-argument")) throw new Error(err.message);
+    throw new Error("Couldn't create a photo right now. We'll add one automatically when you save.");
+  }
+}
+
 /** Turns generated steps into the Create form's instructions text. */
 export const stepsToText = (steps: string[]) => steps.map((s, i) => `${i + 1}. ${s}`).join("\n");
 
