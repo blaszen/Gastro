@@ -162,7 +162,7 @@ export default function MessagesScreen() {
     if (!me) return;
     const name = nameFor(f.uid, f.displayName);
     Alert.alert(name, undefined, [
-      { text: "View Profile", onPress: () => router.push(`/chef/${f.uid}` as any) },
+      { text: "View Profile & Recipes", onPress: () => router.push(`/chef/${f.uid}` as any) },
       {
         text: "Remove Friend",
         style: "destructive",
@@ -384,9 +384,10 @@ export default function MessagesScreen() {
                       {nameFor(f.uid, f.displayName)}
                     </Text>
                     <Text style={styles.sub} numberOfLines={1}>
-                      {profiles[f.uid]?.headline || "Friend"}
+                      {profiles[f.uid]?.headline ? `${profiles[f.uid]?.headline} · ` : ""}View recipes
                     </Text>
                   </View>
+                  <FontAwesome name="chevron-right" size={11} color={tc("#52525b")} style={{ marginRight: 4 }} />
                 </Pressable>
                 {busyId === f.uid ? (
                   <ActivityIndicator color="#f59e0b" />

@@ -118,8 +118,11 @@ service cloud.firestore {
     }
 
     match /chats/{threadId} {
-      allow read: if inThread(threadId)
-        || (isGroupId(threadId) && signedIn() && request.auth.uid in resource.data.participants);
+      // Lists (the Messages screen) must be provable from the query itself,
+      // which filters on `participants`, so they can't depend on the doc id.
+      allow list: if signedIn() && request.auth.uid in resource.data.participants;
+      allow get: if inThread(threadId)
+        || (signedIn() && resource != null && request.auth.uid in resource.data.participants);
 
       // 1:1 threads
       allow create, update: if !isGroupId(threadId) && inThread(threadId)

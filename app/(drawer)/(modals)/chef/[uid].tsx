@@ -146,6 +146,12 @@ export default function ChefProfileScreen() {
               )}
             </View>
             <Text style={styles.name}>{name}</Text>
+            {isFriend ? (
+              <View style={styles.friendPill}>
+                <FontAwesome name="check" size={10} color="#f59e0b" />
+                <Text style={styles.friendPillText}>Friends</Text>
+              </View>
+            ) : null}
             <Text style={styles.headline}>{profile?.headline || "Community Chef"}</Text>
             {profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
 
@@ -176,8 +182,13 @@ export default function ChefProfileScreen() {
             <View style={styles.statDivider} />
             <View style={styles.stat}>
               <Text style={styles.statNum}>{favoritesReceived}</Text>
-              <Text style={styles.statLabel}>Favorites</Text>
+              <Text style={styles.statLabel}>Saves</Text>
             </View>
+            <View style={styles.statDivider} />
+            <Pressable style={styles.stat} onPress={() => router.push("/leaderboard" as any)}>
+              <Text style={styles.statNum}>{Number((profile as any)?.points) || 0}</Text>
+              <Text style={styles.statLabel}>Points</Text>
+            </Pressable>
           </View>
 
           {/* Actions */}
@@ -241,13 +252,20 @@ export default function ChefProfileScreen() {
           {/* Recipes */}
           <View style={styles.sectionHeader}>
             <View style={styles.accentBar} />
-            <Text style={styles.sectionTitle}>Recipes</Text>
+            <Text style={styles.sectionTitle}>
+              {isMe ? "Your shared recipes" : `${name.split(" ")[0]}'s recipes`}
+              {recipes.length ? ` · ${recipes.length}` : ""}
+            </Text>
           </View>
 
           {loadingRecipes ? (
             <ActivityIndicator color="#f59e0b" style={{ marginTop: 20 }} />
           ) : recipes.length === 0 ? (
-            <Text style={styles.muted}>No public recipes yet.</Text>
+            <Text style={styles.muted}>
+              {isMe
+                ? "Recipes you make public show up here for friends to see."
+                : `${name.split(" ")[0]} hasn't shared any public recipes yet.`}
+            </Text>
           ) : (
             <View style={styles.grid}>
               {recipes.map((r) => (
@@ -284,6 +302,17 @@ export default function ChefProfileScreen() {
 
 const styles = themedStyles({
   safeArea: { flex: 1, backgroundColor: "#0f1115" },
+  friendPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: "rgba(245, 158, 11, 0.12)",
+  },
+  friendPillText: { color: "#f59e0b", fontSize: 11, fontWeight: "800" },
   content: { paddingHorizontal: 20, paddingBottom: 48 },
   hero: { alignItems: "center", marginTop: 4 },
   avatarRing: {
