@@ -59,9 +59,12 @@ export function recipeToText(r: ShareableRecipe) {
     .trim();
 }
 
-/** A short caption for social posts (Instagram, etc.). */
+/**
+ * Caption for Instagram posts. Instagram never makes caption links tappable,
+ * so name the app (as it appears in the App Store) instead of linking.
+ */
 export function recipeCaption(r: ShareableRecipe) {
-  return `${r.title}${r.createdBy ? ` by ${r.createdBy}` : ""} 🍳\nFull recipe on GASTRO: ${APP_STORE_URL}`;
+  return `${r.title}${r.createdBy ? ` by ${r.createdBy}` : ""} 🍳\n\nMade with GASTRO: Cook, Share, Learn`;
 }
 
 export async function copyRecipe(r: ShareableRecipe) {
