@@ -17,6 +17,7 @@ import { db, auth } from "../../lib/firebase";
 import { fetchUserFavorites, toggleFavoriteRecipe } from "../../lib/favorites";
 import ScreenHeader from "../../components/ScreenHeader";
 import SearchBar, { matchesRecipe } from "../../components/SearchBar";
+import { useFriends } from "../../lib/social";
 import RecipeImage from "../../components/RecipeImage";
 import { useBlockedIds } from "../../lib/moderation";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
@@ -28,6 +29,9 @@ export default function CommunityFeedModal() {
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [term, setTerm] = useState("");
+  const [scope, setScope] = useState<"everyone" | "friends">("everyone");
+  const { friends } = useFriends(auth.currentUser?.uid);
+  const friendIds = new Set(friends.map((f) => f.uid));
   const router = useRouter();
 
   // Load existing favorites to highlight saved hearts
@@ -201,7 +205,12 @@ export default function CommunityFeedModal() {
 
           <View style={styles.metaRow}>
             {/* Author Tag */}
-            <View style={styles.authorBadge}>
+            <Pressable
+              style={styles.authorBadge}
+              onPress={() => item.userId && router.push(`/chef/${item.userId}` as any)}
+              hitSlop={6}
+              accessibilityLabel={`View ${formatAuthorName(item.createdBy)}'s profile`}
+            >
               <View style={styles.avatar}>
                 <Text style={styles.avatarText}>
                   {(item.createdBy || "C").charAt(0).toUpperCase()}
@@ -210,7 +219,10 @@ export default function CommunityFeedModal() {
               <Text style={styles.byline} numberOfLines={1}>
                 {formatAuthorName(item.createdBy)}
               </Text>
-            </View>
+              {friendIds.has(item.userId) ? (
+                <FontAwesome name="user" size={10} color="#f59e0b" style={{ marginLeft: 4 }} />
+              ) : null}
+            </Pressable>
 
             {/* Ingredient Count Badge */}
             <View style={styles.ingredientBadge}>
@@ -249,9 +261,32 @@ export default function CommunityFeedModal() {
       />
       <View style={styles.searchWrap}>
         <SearchBar value={term} onChangeText={setTerm} placeholder="Search dishes, chefs or ingredients" />
+        <View style={styles.scopeRow}>
+          {(["everyone", "friends"] as const).map((sc) => (
+            <Pressable
+              key={sc}
+              style={[styles.scopeChip, scope === sc && styles.scopeChipActive]}
+              onPress={() => setScope(sc)}
+            >
+              <FontAwesome
+                name={sc === "everyone" ? "globe" : "users"}
+                size={12}
+                color={scope === sc ? "#111318" : tc("#a1a1aa")}
+              />
+              <Text style={[styles.scopeText, scope === sc && styles.scopeTextActive]}>
+                {sc === "everyone" ? "Everyone" : `Friends${friends.length ? ` · ${friends.length}` : ""}`}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
       </View>
       <FlatList
-        data={recipes.filter((r: any) => !blockedIds.has(r.userId) && matchesRecipe(r, term))}
+        data={recipes.filter(
+          (r: any) =>
+            !blockedIds.has(r.userId) &&
+            (scope === "everyone" || friendIds.has(r.userId)) &&
+            matchesRecipe(r, term)
+        )}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         keyExtractor={(item) => String(item.id)}
@@ -263,9 +298,15 @@ export default function CommunityFeedModal() {
             <View style={styles.emptyIconBg}>
               <FontAwesome name="globe" size={24} color="#f59e0b" />
             </View>
-            <Text style={styles.emptyTitle}>{term.trim() ? "No matches" : "No Public Recipes"}</Text>
+            <Text style={styles.emptyTitle}>
+              {term.trim() ? "No matches" : scope === "friends" ? "Nothing from friends yet" : "No Public Recipes"}
+            </Text>
             <Text style={styles.emptyText}>
-              {term.trim()
+              {scope === "friends" && !term.trim()
+                ? friends.length
+                  ? "Your friends haven't shared public recipes yet. Nudge them in Messages!"
+                  : "Add friends in Messages to see what they're cooking here."
+                : term.trim()
                 ? `Nothing matches “${term.trim()}”. Try a dish, an ingredient or a chef's name.`
                 : "No community dishes found yet. Share one of your recipes to get things started!"}
             </Text>
@@ -294,6 +335,21 @@ const styles = themedStyles({
     fontWeight: "600",
   },
   searchWrap: { paddingHorizontal: 20, paddingTop: 8 },
+  scopeRow: { flexDirection: "row", gap: 8, marginTop: 12 },
+  scopeChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#181b20",
+    borderWidth: 1,
+    borderColor: "#27272a",
+  },
+  scopeChipActive: { backgroundColor: "#f59e0b", borderColor: "#f59e0b" },
+  scopeText: { color: "#a1a1aa", fontSize: 13, fontWeight: "700" },
+  scopeTextActive: { color: "#111318" },
   listContent: {
     paddingHorizontal: 20,
     paddingTop: 16,

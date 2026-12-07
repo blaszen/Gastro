@@ -275,7 +275,8 @@ export const generateRecipe = onCall({ maxInstances: 10, timeoutSeconds: 60 }, a
 // ("Nano Banana") makes a realistic food photo. Imagen was retired in 2026.
 const IMAGE_MODELS = ["gemini-3.1-flash-image", "gemini-2.5-flash-image"];
 const PHOTO_DAILY_LIMIT = 15;
-const MAX_PHOTO_ATTEMPTS = 2;
+const MAX_PHOTO_ATTEMPTS = 6;
+const PHOTO_RETRY_AFTER_MS = 6 * 3600000; // failed photos retry on the 6-hourly backfill
 
 function photoPrompt(title: string, description = "", ingredients: string[] = []) {
   const keyIngredients = ingredients.slice(0, 8).join(", ");
@@ -337,7 +338,9 @@ async function savePhoto(img: { data: Buffer; mimeType: string }, path: string) 
   return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
 }
 
-const hasPhoto = (r: any) => typeof r?.imageUrl === "string" && r.imageUrl.trim().length > 0;
+// Only real web URLs count; a "file://" path from someone's phone is a broken photo.
+const hasPhoto = (r: any) => typeof r?.imageUrl === "string" && /^https?:\/\//.test(r.imageUrl.trim());
+const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
 /** Claims a recipe (so two workers don't both pay for an image), then adds a photo. */
 async function addPhotoToRecipe(recipeId: string) {
@@ -369,7 +372,7 @@ async function addPhotoToRecipe(recipeId: string) {
     return true;
   } catch (err) {
     logger.error("Recipe photo failed", { recipeId, err: String(err) });
-    await ref.update({ photoStatus: "failed" }).catch(() => {});
+    await ref.update({ photoStatus: "failed", photoFailedAt: Date.now() }).catch(() => {});
     return false;
   }
 }
@@ -380,7 +383,8 @@ export const autoRecipePhoto = onDocumentWritten(
   async (event) => {
     const after = event.data?.after.data();
     if (!after || hasPhoto(after)) return;
-    if (after.photoStatus === "generating") return;
+    // "failed" is retried slowly by the backfill, not in a tight loop here.
+    if (after.photoStatus === "generating" || after.photoStatus === "failed") return;
     if ((after.photoAttempts || 0) >= MAX_PHOTO_ATTEMPTS) return;
     await addPhotoToRecipe(event.params.recipeId);
   }
@@ -390,16 +394,23 @@ export const autoRecipePhoto = onDocumentWritten(
 export const backfillRecipePhotos = onSchedule(
   { schedule: "every 6 hours", timeoutSeconds: 540, memory: "512MiB" },
   async () => {
-    const snap = await db.collection("recipes").select("imageUrl", "photoStatus", "photoAttempts").get();
+    const snap = await db
+      .collection("recipes")
+      .select("imageUrl", "photoStatus", "photoAttempts", "photoFailedAt")
+      .get();
+    const now = Date.now();
     const todo = snap.docs.filter((d) => {
       const r = d.data();
-      return !hasPhoto(r) && r.photoStatus !== "generating" && (r.photoAttempts || 0) < MAX_PHOTO_ATTEMPTS;
+      if (hasPhoto(r) || r.photoStatus === "generating") return false;
+      if ((r.photoAttempts || 0) >= MAX_PHOTO_ATTEMPTS) return false;
+      return r.photoStatus !== "failed" || now - (r.photoFailedAt || 0) > PHOTO_RETRY_AFTER_MS;
     });
     const started = Date.now();
     let done = 0;
     for (const d of todo) {
       if (Date.now() - started > 480000) break; // stay inside the timeout
       if (await addPhotoToRecipe(d.id)) done++;
+      await sleep(4000); // gentle pace: the image API rate-limits bursts
     }
     logger.info("Recipe photo backfill", { missing: todo.length, added: done });
   }
