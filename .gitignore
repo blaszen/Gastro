@@ -55,3 +55,6 @@ ui-debug.log
 # never commit or upload API keys
 key.txt
 *.key.txt
+
+# Firebase CLI deploy cache
+.firebase/

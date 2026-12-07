@@ -7,7 +7,7 @@ import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme"
 
 // NOTE: Review these documents before public release; they describe what the
 // app does today but are not legal advice.
-const UPDATED = "December 6, 2026";
+const UPDATED = "December 7, 2026";
 
 const PRIVACY: { h: string; p: string }[] = [
   {
@@ -20,7 +20,7 @@ const PRIVACY: { h: string; p: string }[] = [
   },
   {
     h: "Service providers",
-    p: "Data is stored with Google Firebase (authentication, database and file storage). Recipe searches are sent to Spoonacular through our server; your account details are not shared with Spoonacular. If you use Generate with AI, the text you type is sent through our server to Google's Gemini model on Google Cloud to write the recipe; it isn't linked to your name or email.",
+    p: "Data is stored with Google Firebase (authentication, database and file storage). Recipe searches are sent to Spoonacular through our server; your account details are not shared with Spoonacular. If you use Generate with AI, the text you type is sent through our server to Google's Gemini model on Google Cloud to write the recipe; it isn't linked to your name or email. Recipes saved without a photo get an AI-generated food photo: the recipe's title and ingredients (never your name or email) are sent to Google's Gemini image model on Google Cloud.",
   },
   {
     h: "What we don't do",

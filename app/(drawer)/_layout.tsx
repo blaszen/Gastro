@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, Pressable, Image, StatusBar } from "react-native";
+import { View, Text, StyleSheet, Pressable, Image, StatusBar, Alert } from "react-native";
+import { logOut } from "../../lib/account";
 import PushPrompt from "../../components/PushPrompt";
 import { Drawer } from "expo-router/drawer";
 import { DrawerContentScrollView } from "@react-navigation/drawer";
@@ -310,6 +311,34 @@ function CustomDrawerContent(props: any) {
           <Text style={styles.wisdomText}>"{currentWisdom.content}"</Text>
           <Text style={styles.wisdomAuthor}>— {currentWisdom.author}</Text>
         </View>
+
+        <Pressable
+          style={styles.logoutBtn}
+          onPress={() =>
+            Alert.alert("Log out?", undefined, [
+              { text: "Cancel", style: "cancel" },
+              {
+                text: "Log Out",
+                style: "destructive",
+                onPress: async () => {
+                  props.navigation.closeDrawer();
+                  try {
+                    await logOut();
+                    router.replace("/auth/login");
+                  } catch (err) {
+                    console.error("Logout error:", err);
+                    Alert.alert("Error", "Couldn't log out. Please try again.");
+                  }
+                },
+              },
+            ])
+          }
+          accessibilityRole="button"
+          accessibilityLabel="Log out"
+        >
+          <FontAwesome name="sign-out" size={15} color="#ef4444" />
+          <Text style={styles.logoutText}>Log Out</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -510,6 +539,19 @@ const styles = themedStyles({
     padding: 20,
     paddingBottom: 32,
   },
+  logoutBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    height: 44,
+    marginTop: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(239, 68, 68, 0.35)",
+    backgroundColor: "rgba(239, 68, 68, 0.08)",
+  },
+  logoutText: { color: "#ef4444", fontSize: 14, fontWeight: "800" },
   wisdomCard: {
     backgroundColor: "#181b20",
     borderWidth: 1,

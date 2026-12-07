@@ -1,410 +1,290 @@
-import React, { useState, useEffect } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  Modal,
-  Pressable,
-  FlatList,
-  Image,
-  ActivityIndicator,
-  Alert,
-} from "react-native";
+import React, { useMemo, useState } from "react";
+import { View, Text, Modal, Pressable, FlatList, Image, ActivityIndicator, Alert, Share } from "react-native";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
-import { getAuth } from "firebase/auth";
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  addDoc,
-  setDoc,
-  serverTimestamp,
-} from "firebase/firestore";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import * as Clipboard from "expo-clipboard";
+import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { useRouter } from "expo-router";
-import { db } from "../lib/firebase"; // Adjust relative path if needed
+import { auth, db } from "../lib/firebase";
+import { openChat, touchThread, useFriends, useThreads } from "../lib/social";
+import { useProfiles } from "../lib/community";
+import { useBlockedIds } from "../lib/moderation";
+import { ShareableRecipe, copyRecipe, recipeCaption, shareRecipe } from "../lib/recipeShare";
 import { themedStyles, tc, useThemeMode } from "../lib/theme";
 
-interface Friend {
-  uid: string;
-  displayName: string;
-  email: string;
-  photoURL?: string;
-  expoPushToken?: string;
-}
-
-interface ShareRecipeModalProps {
-  visible: boolean;
-  onClose: () => void;
-  recipe: {
-    id: string;
-    title: string;
-  };
-}
-
-// Push notification helper using Expo's Push API
-async function sendPushNotification(
-  expoPushToken: string,
-  title: string,
-  body: string,
-  data?: object
-) {
-  if (!expoPushToken) return;
-
-  try {
-    await fetch("https://exp.host/--/api/v2/push/send", {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        "Accept-encoding": "gzip, deflate",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        to: expoPushToken,
-        sound: "default",
-        title,
-        body,
-        data: data || {},
-      }),
-    });
-  } catch (error) {
-    console.error("Error sending push notification:", error);
-  }
-}
+type Target = { key: string; kind: "group" | "friend"; id: string; name: string; photo?: string; sub: string };
 
 export default function ShareRecipeModal({
   visible,
   onClose,
   recipe,
-}: ShareRecipeModalProps) {
+}: {
+  visible: boolean;
+  onClose: () => void;
+  recipe: ShareableRecipe & { id: string };
+}) {
   useThemeMode();
   const router = useRouter();
-  const auth = getAuth();
-  const currentUser = auth.currentUser;
+  const me = auth.currentUser;
+  const { friends } = useFriends(me?.uid);
+  const { threads } = useThreads(me?.uid);
+  const blocked = useBlockedIds(me?.uid);
+  const profiles = useProfiles(useMemo(() => friends.map((f) => f.uid).sort(), [friends]));
+  const [busy, setBusy] = useState<string | null>(null);
+  const [sent, setSent] = useState<Record<string, string>>({}); // target key -> thread id
+  const [copied, setCopied] = useState(false);
 
-  const [friends, setFriends] = useState<Friend[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [sendingUid, setSendingUid] = useState<string | null>(null);
-  const [sentUids, setSentUids] = useState<Record<string, boolean>>({});
+  const targets: Target[] = useMemo(() => {
+    const groups = threads
+      .filter((t) => t.isGroup)
+      .map((t) => ({
+        key: `g:${t.id}`,
+        kind: "group" as const,
+        id: t.id,
+        name: t.name || "Group",
+        sub: `Group · ${t.participants.length} members`,
+      }));
+    const people = friends
+      .filter((f) => !blocked.has(f.uid))
+      .map((f) => ({
+        key: `f:${f.uid}`,
+        kind: "friend" as const,
+        id: f.uid,
+        name: profiles[f.uid]?.displayName || f.displayName || "Chef",
+        photo: profiles[f.uid]?.photoURL || f.photoURL || "",
+        sub: profiles[f.uid]?.headline || "Friend",
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return [...groups, ...people];
+  }, [threads, friends, profiles, blocked]);
 
-  // Fetch connected friends and their primary user records
-  useEffect(() => {
-    if (!visible || !currentUser) return;
-
-    const fetchFriends = async () => {
-      setLoading(true);
-      try {
-        const friendsRef = collection(db, "users", currentUser.uid, "friends");
-        const snapshot = await getDocs(friendsRef);
-
-        const friendPromises = snapshot.docs.map(async (friendDoc) => {
-          const friendSubData = friendDoc.data();
-          const targetUid = friendDoc.id;
-
-          // Fetch primary user doc to ensure push token and profile picture exist
-          const userDocSnap = await getDoc(doc(db, "users", targetUid));
-          const userData = userDocSnap.exists() ? userDocSnap.data() : {};
-
-          return {
-            uid: targetUid,
-            displayName:
-              userData.displayName || friendSubData.displayName || "Chef",
-            email: userData.email || friendSubData.email || "",
-            photoURL: userData.photoURL || friendSubData.photoURL || "",
-            expoPushToken: userData.expoPushToken || "",
-          } as Friend;
-        });
-
-        const friendList = await Promise.all(friendPromises);
-        setFriends(friendList);
-      } catch (err) {
-        console.error("Error fetching friends list:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchFriends();
-  }, [visible, currentUser]);
-
-  const handleSendRecipe = async (friend: Friend) => {
-    if (!currentUser || !recipe) return;
-
-    setSendingUid(friend.uid);
-
+  const sendTo = async (t: Target) => {
+    if (!me || busy) return;
+    if (sent[t.key]) {
+      onClose();
+      router.push(`/chat/${sent[t.key]}` as any);
+      return;
+    }
+    setBusy(t.key);
     try {
-      // 1. Generate deterministic 1-on-1 thread ID
-      const threadId = [currentUser.uid, friend.uid].sort().join("_");
-
-      // 2. Upsert the main thread metadata
-      const threadRef = doc(db, "chats", threadId);
-      await setDoc(
-        threadRef,
-        {
-          participants: [currentUser.uid, friend.uid].sort(),
-          participantData: {
-            [currentUser.uid]: {
-              displayName: currentUser.displayName || "Chef",
-              email: currentUser.email || "",
-              photoURL: currentUser.photoURL || "",
-            },
-            [friend.uid]: {
-              displayName: friend.displayName || "Chef",
-              email: friend.email || "",
-              photoURL: friend.photoURL || "",
-            },
-          },
-          lastMessage: `Shared recipe: ${recipe.title}`,
-          lastSenderId: currentUser.uid,
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      );
-
-      // 3. Add message document to messages subcollection
-      const messagesRef = collection(db, "chats", threadId, "messages");
-      await addDoc(messagesRef, {
-        senderId: currentUser.uid,
-        text: `Hey, check out this recipe: "${recipe.title}"!`,
+      const threadId =
+        t.kind === "group"
+          ? t.id
+          : await openChat(me, { uid: t.id, displayName: t.name, photoURL: t.photo });
+      await addDoc(collection(db, "chats", threadId, "messages"), {
+        senderId: me.uid,
+        text: `Check out this recipe: "${recipe.title}"`,
         sharedRecipeId: recipe.id,
         sharedRecipeTitle: recipe.title,
         type: "recipe_share",
         createdAt: serverTimestamp(),
       });
-
-      // 4. Send Expo Push Notification if recipient has token registered
-      if (friend.expoPushToken) {
-        const senderName = currentUser.displayName || "A fellow Chef";
-        await sendPushNotification(
-          friend.expoPushToken,
-          `New Recipe from ${senderName}`,
-          `Shared "${recipe.title}" with you!`,
-          { threadId, recipeId: recipe.id }
-        );
-      }
-
-      // 5. Update local state to mark sent
-      setSentUids((prev) => ({ ...prev, [friend.uid]: true }));
+      await touchThread(threadId, me, `Shared a recipe: ${recipe.title}`);
+      setSent((s) => ({ ...s, [t.key]: threadId }));
     } catch (err) {
-      console.error("Error sharing recipe:", err);
-      Alert.alert("Error", "Could not send recipe. Please try again.");
+      console.error("Share in app failed:", err);
+      Alert.alert("Not sent", "Couldn't send the recipe. Please try again.");
     } finally {
-      setSendingUid(null);
+      setBusy(null);
     }
   };
 
-const handleOpenChat = (friendUid: string) => {
-  if (!currentUser) return;
-  const threadId = [currentUser.uid, friendUid].sort().join("_");
-  onClose();
-  
-  // Update this path to match your folder structure (/chat/[id])
-  router.push(`/chat/${threadId}`);
-};
-  return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.overlay}>
-        <View style={styles.sheet}>
-          {/* Header */}
-          <View style={styles.header}>
-            <Pressable onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close" hitSlop={6}>
-              <FontAwesome name="times" size={16} color={tc("#a1a1aa")} />
-            </Pressable>
-            <View style={{ flex: 1, alignItems: "flex-end" }}>
-              <Text style={styles.title}>Send to a Chef</Text>
-              <Text style={[styles.subtitle, { textAlign: "right" }]} numberOfLines={1}>
-                {recipe?.title}
-              </Text>
-            </View>
-          </View>
+  const outside = async (mode: "share" | "instagram" | "copy") => {
+    try {
+      if (mode === "copy") {
+        await copyRecipe(recipe);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+        return;
+      }
+      setBusy(mode);
+      if (mode === "instagram") {
+        // Instagram ignores shared text, so put the caption on the clipboard.
+        await Clipboard.setStringAsync(recipeCaption(recipe));
+        await shareRecipe(recipe, false);
+        Alert.alert("Caption copied", "Paste it into your Instagram post or story.");
+      } else {
+        await shareRecipe(recipe, true);
+      }
+    } catch (err) {
+      console.error("Share failed:", err);
+      if (mode !== "copy") await Share.share({ message: recipe.title }).catch(() => {});
+    } finally {
+      setBusy(null);
+    }
+  };
 
-          {/* Friends List */}
-          {loading ? (
-            <View style={styles.centerContainer}>
-              <ActivityIndicator size="small" color="#f59e0b" />
-            </View>
-          ) : friends.length === 0 ? (
-            <View style={styles.centerContainer}>
-              <Text style={styles.emptyText}>
-                No connected chefs found in your network yet.
-              </Text>
-            </View>
-          ) : (
-            <FlatList
-              data={friends}
-              keyExtractor={(item) => item.uid}
-              contentContainerStyle={styles.listContent}
-              renderItem={({ item }) => {
-                const isSending = sendingUid === item.uid;
-                const isSent = sentUids[item.uid];
-return (
-    // Wrap the ENTIRE card in Pressable so clicking anywhere on the friend sends/opens chat
-    <Pressable
-      style={styles.friendCard}
-      onPress={() => {
-        if (isSent) {
-          handleOpenChat(item.uid);
-        } else {
-          handleSendRecipe(item);
-        }
-      }}
-      disabled={isSending}
-    >
-      <Image
-        source={{
-          uri:
-            item.photoURL ||
-            "https://images.unsplash.com/photo-1577219491135-ce391730fb2c?q=80&w=200",
-        }}
-        style={styles.avatar}
-      />
-      <View style={styles.friendInfo}>
-        <Text style={styles.friendName}>
-          {item.displayName || "Chef"}
-        </Text>
-        <Text style={styles.friendEmail}>{item.email}</Text>
-      </View>
-
-      {isSent ? (
-        <View style={styles.sentBtn}>
-          <Text style={styles.sentBtnText}>View Chat</Text>
-        </View>
-      ) : (
-        <View style={styles.sendBtn}>
-          {isSending ? (
-            <ActivityIndicator size="small" color={tc("#0f1115")} />
-          ) : (
-            <>
-              <FontAwesome
-                name="paper-plane"
-                size={12}
-                color={tc("#0f1115")}
-              />
-              <Text style={styles.sendBtnText}>Send</Text>
-            </>
-          )}
-        </View>
-      )}
+  const OutsideButton = ({
+    mode,
+    icon,
+    label,
+  }: {
+    mode: "share" | "instagram" | "copy";
+    icon: React.ReactNode;
+    label: string;
+  }) => (
+    <Pressable style={styles.outBtn} onPress={() => outside(mode)} disabled={!!busy}>
+      <View style={styles.outIcon}>{busy === mode ? <ActivityIndicator color="#f59e0b" /> : icon}</View>
+      <Text style={styles.outLabel}>{label}</Text>
     </Pressable>
   );
-}}
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <Pressable style={styles.overlay} onPress={onClose}>
+        <Pressable style={styles.sheet} onPress={() => {}}>
+          <View style={styles.grabber} />
+          <View style={styles.header}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.title}>Share Recipe</Text>
+              <Text style={styles.subtitle} numberOfLines={1}>
+                {recipe.title}
+              </Text>
+            </View>
+            <Pressable onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close" hitSlop={8}>
+              <FontAwesome name="times" size={16} color={tc("#a1a1aa")} />
+            </Pressable>
+          </View>
+
+          <View style={styles.outRow}>
+            <OutsideButton
+              mode="share"
+              label="Share…"
+              icon={<FontAwesome name="share-square-o" size={20} color="#f59e0b" />}
+            />
+            <OutsideButton
+              mode="instagram"
+              label="Instagram"
+              icon={<FontAwesome name="instagram" size={22} color="#f59e0b" />}
+            />
+            <OutsideButton
+              mode="copy"
+              label={copied ? "Copied!" : "Copy Recipe"}
+              icon={
+                <MaterialCommunityIcons name={copied ? "check" : "content-copy"} size={20} color="#f59e0b" />
+              }
+            />
+          </View>
+          <Text style={styles.hint}>
+            Share sends the photo with the full recipe to Messages, WhatsApp, Notes, email and more.
+          </Text>
+
+          <Text style={styles.section}>SEND IN GASTRO</Text>
+          {targets.length === 0 ? (
+            <Text style={styles.empty}>Add friends or start a group in Messages to send recipes in the app.</Text>
+          ) : (
+            <FlatList
+              data={targets}
+              keyExtractor={(t) => t.key}
+              style={{ maxHeight: 320 }}
+              renderItem={({ item }) => {
+                const isSent = !!sent[item.key];
+                return (
+                  <Pressable style={styles.row} onPress={() => sendTo(item)} disabled={busy === item.key}>
+                    {item.kind === "group" ? (
+                      <View style={[styles.avatar, styles.avatarFallback]}>
+                        <FontAwesome name="users" size={15} color="#f59e0b" />
+                      </View>
+                    ) : item.photo?.startsWith("http") ? (
+                      <Image source={{ uri: item.photo }} style={styles.avatar} />
+                    ) : (
+                      <View style={[styles.avatar, styles.avatarFallback]}>
+                        <Text style={styles.avatarInitial}>{item.name.charAt(0).toUpperCase()}</Text>
+                      </View>
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.name} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                      <Text style={styles.sub} numberOfLines={1}>
+                        {item.sub}
+                      </Text>
+                    </View>
+                    {busy === item.key ? (
+                      <ActivityIndicator color="#f59e0b" />
+                    ) : isSent ? (
+                      <View style={styles.sentBtn}>
+                        <Text style={styles.sentText}>Open chat</Text>
+                      </View>
+                    ) : (
+                      <View style={styles.sendBtn}>
+                        <FontAwesome name="paper-plane" size={11} color="#111318" />
+                        <Text style={styles.sendText}>Send</Text>
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              }}
             />
           )}
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
 
 const styles = themedStyles({
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.75)",
-    justifyContent: "flex-end",
-  },
+  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
   sheet: {
     backgroundColor: "#181b20",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    padding: 20,
-    maxHeight: "70%",
+    borderWidth: 1,
+    borderColor: "#27272a",
+    paddingHorizontal: 20,
+    paddingBottom: 36,
+  },
+  grabber: { alignSelf: "center", width: 40, height: 4, borderRadius: 2, backgroundColor: "#3f3f46", marginTop: 10 },
+  header: { flexDirection: "row", alignItems: "center", paddingVertical: 14 },
+  title: { color: "#f4f4f5", fontSize: 18, fontWeight: "900" },
+  subtitle: { color: "#a1a1aa", fontSize: 13, marginTop: 2 },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#0f1115",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  outRow: { flexDirection: "row", gap: 10 },
+  outBtn: {
+    flex: 1,
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 16,
+    backgroundColor: "#0f1115",
     borderWidth: 1,
     borderColor: "#27272a",
   },
-  header: {
+  outIcon: { height: 26, alignItems: "center", justifyContent: "center" },
+  outLabel: { color: "#f4f4f5", fontSize: 12, fontWeight: "800" },
+  hint: { color: "#71717a", fontSize: 11, textAlign: "center", marginTop: 10 },
+  section: { color: "#71717a", fontSize: 11, fontWeight: "800", letterSpacing: 1, marginTop: 20, marginBottom: 4 },
+  empty: { color: "#a1a1aa", fontSize: 13, paddingVertical: 16 },
+  row: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 16,
-    paddingBottom: 12,
+    gap: 12,
+    paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: "#27272a",
   },
-  title: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#f4f4f5",
-  },
-  subtitle: {
-    fontSize: 12,
-    color: "#f59e0b",
-    fontWeight: "600",
-    marginTop: 2,
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#0f1115",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  centerContainer: {
-    paddingVertical: 40,
-    alignItems: "center",
-  },
-  emptyText: {
-    color: "#71717a",
-    fontSize: 13,
-    textAlign: "center",
-  },
-  listContent: {
-    paddingBottom: 20,
-  },
-  friendCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#0f1115",
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: "#27272a",
-  },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    marginRight: 12,
-  },
-  friendInfo: {
-    flex: 1,
-  },
-  friendName: {
-    color: "#f4f4f5",
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  friendEmail: {
-    color: "#71717a",
-    fontSize: 12,
-  },
+  avatar: { width: 40, height: 40, borderRadius: 20 },
+  avatarFallback: { backgroundColor: "#27272a", alignItems: "center", justifyContent: "center" },
+  avatarInitial: { color: "#f59e0b", fontWeight: "800", fontSize: 15 },
+  name: { color: "#f4f4f5", fontSize: 15, fontWeight: "700" },
+  sub: { color: "#71717a", fontSize: 12, marginTop: 1 },
   sendBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     backgroundColor: "#f59e0b",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  sendBtnPressed: {
-    opacity: 0.8,
-  },
-  sendBtnText: {
-    color: "#0f1115",
-    fontWeight: "800",
-    fontSize: 12,
-  },
-  sentBtn: {
-    backgroundColor: "#27272a",
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingVertical: 7,
+    borderRadius: 14,
   },
-  sentBtnText: {
-    color: "#f59e0b",
-    fontWeight: "700",
-    fontSize: 12,
-  },
+  sendText: { color: "#111318", fontSize: 12, fontWeight: "800" },
+  sentBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 14, borderWidth: 1, borderColor: "#3f3f46" },
+  sentText: { color: "#a1a1aa", fontSize: 12, fontWeight: "700" },
 });

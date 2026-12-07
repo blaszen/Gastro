@@ -86,3 +86,14 @@ export async function deleteAccount(user: User) {
   await deleteUserData(user.uid);
   await deleteUser(user);
 }
+
+/** Signs out everywhere this phone is signed in (push, Google, Firebase). */
+export async function logOut() {
+  const { getAuth, signOut } = await import("firebase/auth");
+  const { unregisterPush } = await import("./push");
+  const { signOutSocial } = await import("./socialAuth");
+  const a = getAuth();
+  if (a.currentUser) await unregisterPush(a.currentUser.uid);
+  await signOutSocial();
+  await signOut(a);
+}

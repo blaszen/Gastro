@@ -24,7 +24,7 @@ import * as ImagePicker from "expo-image-picker";
 import { uploadImageAsync } from "../../../lib/uploadImage";
 import TabHeader from "../../../components/TabHeader";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../../lib/theme";
-import { generateRecipe, stepsToText, PROMPT_IDEAS } from "../../../lib/aiRecipe";
+import { generateRecipe, generateRecipePhoto, stepsToText, PROMPT_IDEAS } from "../../../lib/aiRecipe";
 
 export default function TabThreeScreen() {
   useThemeMode();
@@ -47,6 +47,25 @@ export default function TabThreeScreen() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiGenerated, setAiGenerated] = useState(false);
   const [aiRemaining, setAiRemaining] = useState<number | null>(null);
+  const [photoLoading, setPhotoLoading] = useState(false);
+
+  // AI food photo for the current draft (also happens automatically on save).
+  const makePhoto = async (t: string, ingr: string[], quiet = false) => {
+    if (photoLoading || t.trim().length < 2) {
+      if (!quiet) Alert.alert("Add a title first", "Give your recipe a name so the AI knows what to photograph.");
+      return;
+    }
+    setPhotoLoading(true);
+    try {
+      const { imageUrl: url } = await generateRecipePhoto(t, ingr);
+      // Keep a photo the cook picked while we were working.
+      setImageUrl((cur) => (cur.trim() ? cur : url));
+    } catch (err: any) {
+      if (!quiet) Alert.alert("Couldn't make a photo", err?.message || "Please try again.");
+    } finally {
+      setPhotoLoading(false);
+    }
+  };
 
   const runGenerator = async () => {
     const p = aiPrompt.trim();
@@ -63,7 +82,13 @@ export default function TabThreeScreen() {
         setServings(r.servings ? String(r.servings) : "");
         setAiGenerated(true);
         setAiRemaining(r.remaining);
-        Alert.alert("Recipe ready ✨", "Review and tweak it below, add a photo, then save it to My Recipes.");
+        if (!imageUrl.trim()) makePhoto(r.title, r.ingredients, true);
+        Alert.alert(
+          "Recipe ready ✨",
+          imageUrl.trim()
+            ? "Review and tweak it below, then save it to My Recipes."
+            : "We're plating a photo for it now. Review and tweak the recipe below, then save it."
+        );
       } catch (err: any) {
         Alert.alert("Couldn't generate", err?.message || "Please try again.");
       } finally {
@@ -330,7 +355,7 @@ export default function TabThreeScreen() {
             ) : null}
 
             {/* Cover Image Picker */}
-            <Pressable style={styles.imageCard} onPress={pickImage}>
+            <Pressable style={styles.imageCard} onPress={pickImage} disabled={photoLoading}>
               {imageUrl.trim() ? (
                 <View style={styles.imagePreviewContainer}>
                   <Image
@@ -338,7 +363,7 @@ export default function TabThreeScreen() {
                     style={styles.previewImage}
                   />
                   <View style={styles.changeBadge}>
-                    <FontAwesome name="pencil" size={12} color={tc("#0f1115")} />
+                    <FontAwesome name="pencil" size={12} color="#111318" />
                     <Text style={styles.changeBadgeText}>Change</Text>
                   </View>
                   <Pressable
@@ -350,15 +375,35 @@ export default function TabThreeScreen() {
                     <FontAwesome name="trash" size={12} color={tc("#f4f4f5")} />
                   </Pressable>
                 </View>
+              ) : photoLoading ? (
+                <View style={styles.imagePlaceholder}>
+                  <ActivityIndicator color="#f59e0b" />
+                  <Text style={styles.imagePlaceholderText}>Plating an AI photo…</Text>
+                </View>
               ) : (
                 <View style={styles.imagePlaceholder}>
                   <FontAwesome name="camera" size={18} color="#f59e0b" />
-                  <Text style={styles.imagePlaceholderText}>
-                    Select Photo from Library
-                  </Text>
+                  <Text style={styles.imagePlaceholderText}>Add a Photo from Library</Text>
                 </View>
               )}
             </Pressable>
+            {!imageUrl.trim() && !photoLoading ? (
+              <Pressable
+                style={styles.aiPhotoButton}
+                onPress={() =>
+                  makePhoto(
+                    title,
+                    ingredients.split("\n").map((i) => i.trim()).filter(Boolean)
+                  )
+                }
+              >
+                <MaterialCommunityIcons name="creation" size={16} color="#f59e0b" />
+                <Text style={styles.aiPhotoButtonText}>Or make an AI photo</Text>
+              </Pressable>
+            ) : null}
+            {!imageUrl.trim() && !photoLoading ? (
+              <Text style={styles.photoHint}>No photo? We'll add an AI photo automatically when you save.</Text>
+            ) : null}
 
             {/* Visibility Switch */}
             <View style={styles.visibilityCard}>
@@ -473,13 +518,13 @@ export default function TabThreeScreen() {
               disabled={loading || loadingRecipe}
             >
               {loading ? (
-                <ActivityIndicator color={tc("#0f1115")} />
+                <ActivityIndicator color="#111318" />
               ) : (
                 <View style={styles.buttonContent}>
                   <MaterialCommunityIcons
-                    name="content-save-check"
+                    name={isPublic && !isEditing ? "send" : "content-save-check"}
                     size={20}
-                    color={tc("#0f1115")}
+                    color="#111318"
                     style={{ marginRight: 8 }}
                   />
                   <Text style={styles.submitButtonText}>{isEditing ? "Save Changes" : isPublic ? "Publish Recipe" : "Save Recipe"}</Text>
@@ -734,18 +779,35 @@ const styles = themedStyles({
 
   // Submit Button
   submitButton: {
-    backgroundColor: "#f59e0b",
-    borderRadius: 14,
-    height: 50,
+    backgroundColor: "#fbbf24",
+    borderRadius: 16,
+    height: 56,
     justifyContent: "center",
     alignItems: "center",
-    marginTop: 8,
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: "#fcd34d",
     shadowColor: "#f59e0b",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.45,
+    shadowRadius: 14,
+    elevation: 6,
   },
+  aiPhotoButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#f59e0b55",
+    backgroundColor: "#f59e0b14",
+    marginTop: -6,
+    marginBottom: 8,
+  },
+  aiPhotoButtonText: { color: "#f59e0b", fontSize: 13, fontWeight: "800" },
+  photoHint: { color: "#71717a", fontSize: 11, textAlign: "center", marginBottom: 16 },
   submitButtonDisabled: {
     opacity: 0.5,
   },
@@ -758,8 +820,9 @@ const styles = themedStyles({
     alignItems: "center",
   },
   submitButtonText: {
-    color: "#d97706",
-    fontSize: 15,
-    fontWeight: "700",
+    color: "#111318",
+    fontSize: 17,
+    fontWeight: "900",
+    letterSpacing: 0.3,
   },
 });

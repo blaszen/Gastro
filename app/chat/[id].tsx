@@ -13,6 +13,8 @@ import {
   Image,
   SafeAreaView,
   StatusBar,
+  Modal,
+  ScrollView,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
@@ -29,7 +31,18 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { db } from "../../lib/firebase"; // Adjust path to match your structure
-import { markThreadRead, shortTime } from "../../lib/social";
+import {
+  ChatThread,
+  isGroupId,
+  leaveGroup,
+  markThreadRead,
+  removeGroupMember,
+  renameGroup,
+  shortTime,
+  touchThread,
+} from "../../lib/social";
+import { useProfiles } from "../../lib/community";
+import GroupModal from "../../components/GroupModal";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
 
 interface Message {
@@ -59,12 +72,37 @@ export default function ChatScreen() {
   const [inputText, setInputText] = useState("");
   const [loading, setLoading] = useState(true);
   const [otherUser, setOtherUser] = useState<ParticipantInfo | null>(null);
+  const isGroup = isGroupId(threadId);
+  const [group, setGroup] = useState<ChatThread | null>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [removed, setRemoved] = useState(false);
+  const memberIds = (group?.participants || []).slice().sort();
+  const profiles = useProfiles(memberIds);
+  const memberName = (uid: string) =>
+    profiles[uid]?.displayName || group?.participantData?.[uid]?.displayName || "Chef";
+  const memberPhoto = (uid: string) => profiles[uid]?.photoURL || group?.participantData?.[uid]?.photoURL || "";
+  const isAdmin = !!group && group.createdBy === currentUser?.uid;
+
+  // Groups: live name/members (and notice if you've been removed).
+  useEffect(() => {
+    if (!isGroup || !threadId) return;
+    return onSnapshot(
+      doc(db, "chats", threadId),
+      (snap) => {
+        const data = snap.data() as any;
+        if (!data || !data.participants?.includes(currentUser?.uid)) return setRemoved(true);
+        setGroup({ id: snap.id, ...data });
+      },
+      () => setRemoved(true)
+    );
+  }, [threadId, isGroup]);
 
   const flatListRef = useRef<FlatList>(null);
 
   // 1. Fetch metadata for the other participant
   useEffect(() => {
-    if (!threadId || !currentUser) return;
+    if (!threadId || !currentUser || isGroup) return;
 
     const fetchThreadMeta = async () => {
       try {
@@ -136,17 +174,7 @@ export default function ChatScreen() {
         createdAt: serverTimestamp(),
       });
       // Keep the thread preview and ordering in the Messages list current.
-      await setDoc(
-        doc(db, "chats", threadId),
-        {
-          participants: threadId.split("_"),
-          lastMessage: trimmed.slice(0, 120),
-          lastSenderId: currentUser.uid,
-          updatedAt: new Date().toISOString(),
-          lastRead: { [currentUser.uid]: new Date().toISOString() },
-        },
-        { merge: true }
-      );
+      await touchThread(threadId, currentUser, trimmed);
     } catch (err) {
       console.error("Error sending message:", err);
       setInputText(trimmed);
@@ -161,6 +189,8 @@ export default function ChatScreen() {
     // Show the time only on the last message of a run from the same sender.
     const showTime = !!ts && (!next || next.senderId !== item.senderId);
     const isRecipe = item.type === "recipe_share" || !!item.sharedRecipeId;
+    const prev = messages[index - 1];
+    const showSender = isGroup && !isMe && (!prev || prev.senderId !== item.senderId);
 
     return (
       <View
@@ -169,6 +199,7 @@ export default function ChatScreen() {
           isMe ? styles.messageRowMe : styles.messageRowOther,
         ]}
       >
+        {showSender ? <Text style={styles.senderName}>{memberName(item.senderId)}</Text> : null}
         <View
           style={[
             styles.messageBubble,
@@ -233,6 +264,21 @@ export default function ChatScreen() {
           <FontAwesome name="chevron-left" size={16} color="#f59e0b" />
         </Pressable>
 
+        {isGroup ? (
+          <Pressable style={styles.headerRight} onPress={() => setInfoOpen(true)} accessibilityLabel="Group info">
+            <View style={styles.headerInfo}>
+              <Text style={styles.headerName} numberOfLines={1}>
+                {group?.name || "Group"}
+              </Text>
+              <Text style={styles.headerSubtitle}>
+                {group ? `${group.participants.length} members · Group info` : "Loading…"}
+              </Text>
+            </View>
+            <View style={[styles.avatar, styles.avatarFallback]}>
+              <FontAwesome name="users" size={16} color="#f59e0b" />
+            </View>
+          </Pressable>
+        ) : (
         <Pressable
           style={styles.headerRight}
           onPress={() => {
@@ -257,6 +303,7 @@ export default function ChatScreen() {
             </View>
           )}
         </Pressable>
+        )}
       </View>
 
       {/* Messages Feed */}
@@ -285,6 +332,11 @@ export default function ChatScreen() {
         )}
 
         {/* Bottom Input Field */}
+        {removed ? (
+          <View style={styles.removedBar}>
+            <Text style={styles.removedText}>You're no longer in this group.</Text>
+          </View>
+        ) : (
         <View style={styles.inputContainer}>
           <TextInput
             style={styles.input}
@@ -299,10 +351,114 @@ export default function ChatScreen() {
             onPress={handleSendMessage}
             disabled={!inputText.trim()}
           >
-            <FontAwesome name="paper-plane" size={14} color={tc("#0f1115")} />
+            <FontAwesome name="paper-plane" size={14} color="#111318" />
           </Pressable>
         </View>
+        )}
       </KeyboardAvoidingView>
+
+      {/* Group info sheet */}
+      {isGroup && group ? (
+        <Modal visible={infoOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setInfoOpen(false)}>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle} numberOfLines={1}>{group.name || "Group"}</Text>
+              <Pressable onPress={() => setInfoOpen(false)} hitSlop={10}>
+                <Text style={styles.sheetDone}>Done</Text>
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+              <View style={styles.sheetActions}>
+                {Platform.OS === "ios" ? (
+                  <Pressable
+                    style={styles.sheetAction}
+                    onPress={() =>
+                      Alert.prompt("Rename group", undefined, (v) => v?.trim() && renameGroup(group.id, v).catch(() => {}), "plain-text", group.name)
+                    }
+                  >
+                    <FontAwesome name="pencil" size={14} color="#f59e0b" />
+                    <Text style={styles.sheetActionText}>Rename</Text>
+                  </Pressable>
+                ) : null}
+                {isAdmin ? (
+                  <Pressable style={styles.sheetAction} onPress={() => setAddOpen(true)}>
+                    <FontAwesome name="user-plus" size={14} color="#f59e0b" />
+                    <Text style={styles.sheetActionText}>Add members</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+
+              <Text style={styles.sheetLabel}>{group.participants.length} MEMBERS</Text>
+              {memberIds.map((uid) => (
+                <Pressable
+                  key={uid}
+                  style={styles.memberRow}
+                  onPress={() => {
+                    if (uid === currentUser?.uid) return;
+                    const opts: any[] = [
+                      { text: "View Profile", onPress: () => { setInfoOpen(false); router.push(`/chef/${uid}` as any); } },
+                    ];
+                    if (isAdmin) {
+                      opts.push({
+                        text: "Remove from group",
+                        style: "destructive",
+                        onPress: () => removeGroupMember(group.id, uid).catch(() => Alert.alert("Couldn't remove", "Please try again.")),
+                      });
+                    }
+                    opts.push({ text: "Cancel", style: "cancel" });
+                    Alert.alert(memberName(uid), undefined, opts);
+                  }}
+                >
+                  {memberPhoto(uid).startsWith("http") ? (
+                    <Image source={{ uri: memberPhoto(uid) }} style={styles.memberAvatar} />
+                  ) : (
+                    <View style={[styles.memberAvatar, styles.avatarFallback]}>
+                      <Text style={styles.avatarInitial}>{memberName(uid).charAt(0).toUpperCase()}</Text>
+                    </View>
+                  )}
+                  <Text style={styles.memberName} numberOfLines={1}>
+                    {memberName(uid)}
+                    {uid === currentUser?.uid ? "  (you)" : ""}
+                  </Text>
+                  {uid === group.createdBy ? <Text style={styles.adminTag}>Admin</Text> : null}
+                </Pressable>
+              ))}
+
+              <Pressable
+                style={styles.leaveBtn}
+                onPress={() =>
+                  Alert.alert("Leave group?", "You'll stop getting messages from this group.", [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Leave",
+                      style: "destructive",
+                      onPress: async () => {
+                        try {
+                          await leaveGroup(group.id, currentUser!.uid);
+                          setInfoOpen(false);
+                          router.back();
+                        } catch {
+                          Alert.alert("Couldn't leave", "Please try again.");
+                        }
+                      },
+                    },
+                  ])
+                }
+              >
+                <FontAwesome name="sign-out" size={14} color="#ef4444" />
+                <Text style={styles.leaveText}>Leave group</Text>
+              </Pressable>
+            </ScrollView>
+          </View>
+          <GroupModal
+            visible={addOpen}
+            threadId={group.id}
+            existing={group.participants}
+            onClose={() => setAddOpen(false)}
+            onDone={() => setAddOpen(false)}
+          />
+        </Modal>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -366,6 +522,50 @@ const styles = themedStyles({
   messageRowOther: {
     alignItems: "flex-start",
   },
+  senderName: { color: "#f59e0b", fontSize: 11, fontWeight: "800", marginBottom: 3, marginLeft: 4 },
+  removedBar: { padding: 16, alignItems: "center", borderTopWidth: 1, borderTopColor: "#27272a", backgroundColor: "#181b20" },
+  removedText: { color: "#a1a1aa", fontSize: 13, fontWeight: "600" },
+  sheet: { flex: 1, backgroundColor: "#0f1115", paddingHorizontal: 20 },
+  sheetHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 18 },
+  sheetTitle: { color: "#f4f4f5", fontSize: 20, fontWeight: "900", flex: 1, marginRight: 12 },
+  sheetDone: { color: "#f59e0b", fontSize: 15, fontWeight: "800" },
+  sheetActions: { flexDirection: "row", gap: 10, marginBottom: 18 },
+  sheetAction: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: "#181b20",
+    borderWidth: 1,
+    borderColor: "#27272a",
+  },
+  sheetActionText: { color: "#f4f4f5", fontSize: 14, fontWeight: "700" },
+  sheetLabel: { color: "#71717a", fontSize: 11, fontWeight: "800", letterSpacing: 1, marginBottom: 6 },
+  memberRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#27272a",
+  },
+  memberAvatar: { width: 40, height: 40, borderRadius: 20 },
+  memberName: { flex: 1, color: "#f4f4f5", fontSize: 15, fontWeight: "700" },
+  adminTag: {
+    color: "#f59e0b",
+    fontSize: 11,
+    fontWeight: "800",
+    backgroundColor: "rgba(245, 158, 11, 0.12)",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  leaveBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 28, height: 46 },
+  leaveText: { color: "#ef4444", fontSize: 15, fontWeight: "800" },
   timeText: { color: "#71717a", fontSize: 10, marginTop: 4, marginHorizontal: 4 },
   messageBubble: {
     maxWidth: "80%",

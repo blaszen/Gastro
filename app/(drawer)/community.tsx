@@ -16,6 +16,7 @@ import { MaterialCommunityIcons, Ionicons, FontAwesome } from "@expo/vector-icon
 import { db, auth } from "../../lib/firebase";
 import { fetchUserFavorites, toggleFavoriteRecipe } from "../../lib/favorites";
 import ScreenHeader from "../../components/ScreenHeader";
+import SearchBar, { matchesRecipe } from "../../components/SearchBar";
 import RecipeImage from "../../components/RecipeImage";
 import { useBlockedIds } from "../../lib/moderation";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
@@ -26,6 +27,7 @@ export default function CommunityFeedModal() {
   const [recipes, setRecipes] = useState<any[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
+  const [term, setTerm] = useState("");
   const router = useRouter();
 
   // Load existing favorites to highlight saved hearts
@@ -245,8 +247,13 @@ export default function CommunityFeedModal() {
         title="Community Feed"
         subtitle="Explore public creations from other chefs"
       />
+      <View style={styles.searchWrap}>
+        <SearchBar value={term} onChangeText={setTerm} placeholder="Search dishes, chefs or ingredients" />
+      </View>
       <FlatList
-        data={recipes.filter((r: any) => !blockedIds.has(r.userId))}
+        data={recipes.filter((r: any) => !blockedIds.has(r.userId) && matchesRecipe(r, term))}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         keyExtractor={(item) => String(item.id)}
         renderItem={renderRecipeCard}
         contentContainerStyle={styles.listContent}
@@ -256,9 +263,11 @@ export default function CommunityFeedModal() {
             <View style={styles.emptyIconBg}>
               <FontAwesome name="globe" size={24} color="#f59e0b" />
             </View>
-            <Text style={styles.emptyTitle}>No Public Recipes</Text>
+            <Text style={styles.emptyTitle}>{term.trim() ? "No matches" : "No Public Recipes"}</Text>
             <Text style={styles.emptyText}>
-              No community dishes found yet. Share one of your recipes to get things started!
+              {term.trim()
+                ? `Nothing matches “${term.trim()}”. Try a dish, an ingredient or a chef's name.`
+                : "No community dishes found yet. Share one of your recipes to get things started!"}
             </Text>
           </View>
         }
@@ -284,6 +293,7 @@ const styles = themedStyles({
     color: "#a1a1aa",
     fontWeight: "600",
   },
+  searchWrap: { paddingHorizontal: 20, paddingTop: 8 },
   listContent: {
     paddingHorizontal: 20,
     paddingTop: 16,
