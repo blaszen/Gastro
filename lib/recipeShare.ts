@@ -59,12 +59,30 @@ export function recipeToText(r: ShareableRecipe) {
     .trim();
 }
 
+const IG_CAPTION_LIMIT = 2200;
+const IG_FOOTER = "Full step-by-step recipe in GASTRO: Cook, Share, Learn (App Store)";
+
 /**
- * Caption for Instagram posts. Instagram never makes caption links tappable,
- * so name the app (as it appears in the App Store) instead of linking.
+ * Caption for Instagram posts: title + ingredients, steps left for the app.
+ * Instagram never makes caption links tappable, so we name the app instead,
+ * and keep within Instagram's 2,200-character caption limit.
  */
 export function recipeCaption(r: ShareableRecipe) {
-  return `${r.title}${r.createdBy ? ` by ${r.createdBy}` : ""} 🍳\n\nMade with GASTRO: Cook, Share, Learn`;
+  const head = `${r.title}${r.createdBy ? ` by ${r.createdBy}` : ""} 🍳`;
+  const ingredients = asList(r.ingredients).map((i) => `• ${i}`);
+  const build = (lines: string[], more: number) =>
+    [
+      head,
+      ...(lines.length ? ["", "INGREDIENTS", ...lines] : []),
+      ...(more ? [`…plus ${more} more`] : []),
+      "",
+      IG_FOOTER,
+    ].join("\n");
+  let shown = ingredients;
+  while (shown.length && build(shown, ingredients.length - shown.length).length > IG_CAPTION_LIMIT) {
+    shown = shown.slice(0, -1);
+  }
+  return build(shown, ingredients.length - shown.length);
 }
 
 export async function copyRecipe(r: ShareableRecipe) {
