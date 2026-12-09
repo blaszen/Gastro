@@ -9,9 +9,11 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { defineSecret } from "firebase-functions/params";
 import { logger } from "firebase-functions";
 import { initializeApp } from "firebase-admin/app";
-import { AggregateField, FieldValue, getFirestore, QueryDocumentSnapshot, Timestamp } from "firebase-admin/firestore";
+import { DocumentReference, FieldValue, getFirestore, QueryDocumentSnapshot, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { randomUUID } from "crypto";
+import { getAuth } from "firebase-admin/auth";
+import { findBadWord, maskBadWords } from "./contentFilter";
 
 initializeApp();
 const db = getFirestore();
@@ -171,6 +173,10 @@ async function accessToken() {
   return ((await res.json()) as { access_token: string }).access_token;
 }
 
+const LANG_NAMES: Record<string, string> = { es: "Spanish", tl: "Tagalog (Filipino)", vi: "Vietnamese" };
+const languageNote = (lang: unknown) =>
+  typeof lang === "string" && LANG_NAMES[lang] ? `\n\nWrite the whole recipe in ${LANG_NAMES[lang]}.` : "";
+
 const RECIPE_SCHEMA = {
   type: "OBJECT",
   properties: {
@@ -224,7 +230,7 @@ export const generateRecipe = onCall({ maxInstances: 10, timeoutSeconds: 60 }, a
       headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        contents: [{ role: "user", parts: [{ text: prompt + languageNote(req.data?.lang) }] }],
         generationConfig: {
           temperature: 0.8,
           maxOutputTokens: 4096,
@@ -466,15 +472,15 @@ async function recomputeStats(uid: string) {
     const user = await userRef.get();
     if (!user.exists) return; // deleted account: don't resurrect the doc
 
-    const mine = db.collection("recipes").where("userId", "==", uid);
-    const [shared, saves, lessons] = await Promise.all([
-      mine.where("isPublic", "==", true).count().get(),
-      mine.aggregate({ total: AggregateField.sum("favoriteCount") }).get(),
+    // Read the chef's recipes directly (an equality filter needs no composite
+    // index; the old sum() aggregate did, and failed for everyone).
+    const [mine, lessons] = await Promise.all([
+      db.collection("recipes").where("userId", "==", uid).select("isPublic", "favoriteCount").get(),
       userRef.collection("progress").count().get(),
     ]);
     const stats = {
-      recipes: shared.data().count,
-      saves: Math.max(0, Number(saves.data().total) || 0),
+      recipes: mine.docs.filter((d) => d.get("isPublic") === true).length,
+      saves: mine.docs.reduce((n, d) => n + Math.max(0, Number(d.get("favoriteCount")) || 0), 0),
       lessons: lessons.data().count,
     };
     const points = stats.recipes * POINTS.recipe + stats.saves * POINTS.save + stats.lessons * POINTS.lesson;
@@ -592,7 +598,7 @@ export const pushOnMessage = onDocumentCreated("chats/{threadId}/messages/{messa
     recipients = threadId.split("_").filter((u) => u && u !== sender);
   }
   const name = await displayName(sender);
-  const text = String(data?.text || "").trim();
+  const text = maskBadWords(String(data?.text || "").trim());
   const body = clip(text || "Sent you a message", 140);
   await Promise.all(
     recipients.map(async (to) => {
@@ -637,4 +643,250 @@ export const pushOnRecipeSaved = onDocumentCreated("users/{uid}/favorites/{recip
     body: `${name} saved “${title}”. +${POINTS.save} points!`,
     url: `/recipe/${recipeId}`,
   });
+});
+
+// --------------------------------------------------------- Unique names
+// Every chef name is reserved in usernames/{key} (key = lowercase, single
+// spaces), so no two people can share one. Only this code writes names.
+const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+
+function cleanName(raw: unknown) {
+  const name = String(raw || "").trim().replace(/\s+/g, " ");
+  if (name.length < 2 || name.length > 30) {
+    throw new HttpsError("invalid-argument", "Names need 2 to 30 characters.");
+  }
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} .'_-]*$/u.test(name)) {
+    throw new HttpsError("invalid-argument", "Use letters, numbers, spaces, dots, dashes or apostrophes.");
+  }
+  if (findBadWord(name)) {
+    throw new HttpsError("invalid-argument", "Let's keep GASTRO kitchen-friendly. Please choose a different name.");
+  }
+  return name;
+}
+
+/** Reserves `name` for `uid` (releasing their old one) and returns the name stored. */
+async function reserveName(uid: string, name: string, autoSuffix: boolean) {
+  const userRef = db.collection("users").doc(uid);
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const candidate = attempt === 0 ? name : `${name.slice(0, 25)} ${Math.floor(100 + Math.random() * 900)}`;
+    const key = nameKey(candidate);
+    const claimed = await db.runTransaction(async (tx) => {
+      const ref = db.collection("usernames").doc(key);
+      const [taken, user] = await Promise.all([tx.get(ref), tx.get(userRef)]);
+      if (taken.exists && taken.get("uid") !== uid) return false;
+      const oldKey = user.get("displayNameLower") as string | undefined;
+      if (oldKey && oldKey !== key) {
+        const oldRef = db.collection("usernames").doc(oldKey);
+        const old = await tx.get(oldRef);
+        if (old.exists && old.get("uid") === uid) tx.delete(oldRef);
+      }
+      tx.set(ref, { uid, name: candidate, at: Timestamp.now() });
+      tx.set(
+        userRef,
+        { displayName: candidate, displayNameLower: key, nameNeedsUpdate: FieldValue.delete() },
+        { merge: true }
+      );
+      return true;
+    });
+    if (claimed) {
+      await getAuth().updateUser(uid, { displayName: candidate }).catch(() => {});
+      return candidate;
+    }
+    if (!autoSuffix) {
+      throw new HttpsError("already-exists", `"${candidate}" is taken. Try adding a last initial or a nickname.`);
+    }
+  }
+  throw new HttpsError("resource-exhausted", "Couldn't find a free name. Please try another.");
+}
+
+export const claimDisplayName = onCall({ maxInstances: 10 }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in first.");
+  const name = cleanName(req.data?.name);
+  const stored = await reserveName(uid, name, req.data?.autoSuffix === true);
+  return { name: stored };
+});
+
+// Nightly: reserve names chosen before this existed. The earliest member keeps
+// a shared name; later ones get a number and are asked in the app to pick a new one.
+const joinedAt = (d: QueryDocumentSnapshot) => {
+  const v = d.get("createdAt");
+  if (v?.toMillis) return v.toMillis();
+  const t = Date.parse(String(v || ""));
+  return Number.isFinite(t) ? t : Number.MAX_SAFE_INTEGER;
+};
+
+export const reconcileNames = onSchedule(
+  { schedule: "every day 03:15", timeZone: "America/Los_Angeles", timeoutSeconds: 300 },
+  async () => {
+    const users = await db.collection("users").get();
+    const sorted = users.docs
+      .filter((d) => typeof d.get("displayName") === "string" && d.get("displayName").trim())
+      .sort((a, b) => joinedAt(a) - joinedAt(b));
+    let renamed = 0;
+    for (const d of sorted) {
+      const name = String(d.get("displayName")).trim().replace(/\s+/g, " ");
+      const key = nameKey(name);
+      const owner = await db.collection("usernames").doc(key).get();
+      if (owner.exists && owner.get("uid") === d.id) continue;
+      const clean = !findBadWord(name) && name.length >= 2;
+      if (!owner.exists && clean) {
+        await reserveName(d.id, name, false).catch(() => {});
+        continue;
+      }
+      // Taken by someone who joined earlier, or not kitchen-friendly.
+      const base = clean ? name : "Chef";
+      await reserveName(d.id, base, true)
+        .then(() => d.ref.set({ nameNeedsUpdate: true }, { merge: true }))
+        .then(() => renamed++)
+        .catch((err) => logger.warn("Name reconcile failed", { uid: d.id, err: String(err) }));
+    }
+    logger.info("Names reconciled", { users: sorted.length, renamed });
+  }
+);
+
+// ------------------------------------------------------ Content safety
+// Public recipes with slurs or crude language are made private and flagged.
+export const moderateRecipe = onDocumentWritten("recipes/{recipeId}", async (event) => {
+  const after = event.data?.after.data();
+  if (!after || after.isPublic !== true) return;
+  const text = [
+    after.title,
+    after.description,
+    Array.isArray(after.ingredients) ? after.ingredients.join(" ") : after.ingredients,
+    after.instructions,
+    after.createdBy,
+  ]
+    .filter(Boolean)
+    .join(" \n ");
+  const term = findBadWord(text);
+  if (!term) return;
+  logger.warn("Recipe hidden by content filter", { recipeId: event.params.recipeId, term });
+  await event.data!.after.ref.update({
+    isPublic: false,
+    moderation: { flagged: true, reason: "language", at: Timestamp.now() },
+  });
+});
+
+// Group names and profile text are cleaned the same way.
+export const moderateGroupName = onDocumentWritten("chats/{threadId}", async (event) => {
+  const after = event.data?.after.data();
+  if (!after?.isGroup || !after.name || !findBadWord(String(after.name))) return;
+  await event.data!.after.ref.update({ name: "Kitchen Crew" });
+});
+
+export const moderateProfile = onDocumentWritten("users/{uid}", async (event) => {
+  const after = event.data?.after.data();
+  if (!after) return;
+  const fix: Record<string, any> = {};
+  for (const field of ["headline", "bio", "cuisines", "location"]) {
+    if (typeof after[field] === "string" && findBadWord(after[field])) fix[field] = "";
+  }
+  if (Object.keys(fix).length) await event.data!.after.ref.update(fix);
+});
+
+// ------------------------------------------------------------ Translation
+// Translates a recipe into the reader's app language with Gemini. GASTRO
+// recipes are cached in recipes/{id}/translations/{lang}; Spoonacular
+// recipes are sent inline and not stored.
+const TRANSLATE_DAILY_LIMIT = 40;
+const TRANSLATION_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    title: { type: "STRING" },
+    ingredients: { type: "ARRAY", items: { type: "STRING" } },
+    instructions: { type: "ARRAY", items: { type: "STRING" } },
+  },
+  required: ["title", "ingredients", "instructions"],
+};
+
+const toLines = (v: unknown) =>
+  (Array.isArray(v) ? v.map(String) : String(v || "").split("\n"))
+    .map((s) => s.replace(/^\s*\d+[.)]\s*/, "").trim())
+    .filter(Boolean)
+    .slice(0, 60)
+    .map((s) => s.slice(0, 500));
+
+export const translateRecipe = onCall({ maxInstances: 10, timeoutSeconds: 60 }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in to translate recipes.");
+  const lang = String(req.data?.lang || "");
+  if (!LANG_NAMES[lang]) throw new HttpsError("invalid-argument", "That language isn't supported yet.");
+
+  // Source: a GASTRO recipe the caller can read, or recipe text sent inline.
+  const recipeId = typeof req.data?.recipeId === "string" ? req.data.recipeId : "";
+  let source: { title: string; ingredients: string[]; instructions: string[] };
+  let cacheRef: DocumentReference | null = null;
+  let version = 0;
+  if (recipeId) {
+    const snap = await db.collection("recipes").doc(recipeId).get();
+    const r = snap.data();
+    if (!r || (r.isPublic !== true && r.userId !== uid)) throw new HttpsError("not-found", "Recipe not found.");
+    version = r.updatedAt?.toMillis?.() || r.createdAt?.toMillis?.() || 0;
+    cacheRef = snap.ref.collection("translations").doc(lang);
+    const cached = (await cacheRef.get()).data();
+    if (cached && cached.version === version) {
+      return { title: cached.title, ingredients: cached.ingredients, instructions: cached.instructions };
+    }
+    source = { title: String(r.title || ""), ingredients: toLines(r.ingredients), instructions: toLines(r.instructions) };
+  } else {
+    source = {
+      title: String(req.data?.title || "").slice(0, 200),
+      ingredients: toLines(req.data?.ingredients),
+      instructions: toLines(req.data?.instructions),
+    };
+    if (!source.title) throw new HttpsError("invalid-argument", "Nothing to translate.");
+  }
+
+  const day = new Date().toISOString().slice(0, 10);
+  const usageRef = db.collection(AI_USAGE_COLLECTION).doc(`${uid}_${day}_translate`);
+  const used = await db.runTransaction(async (tx) => {
+    const n = ((await tx.get(usageRef)).data()?.count as number) || 0;
+    if (n < TRANSLATE_DAILY_LIMIT) {
+      tx.set(usageRef, { uid, day, count: n + 1, expiresAt: Timestamp.fromMillis(Date.now() + 3 * 86400000) });
+    }
+    return n;
+  });
+  if (used >= TRANSLATE_DAILY_LIMIT) {
+    throw new HttpsError("resource-exhausted", "You've reached today's translation limit. Try again tomorrow.");
+  }
+
+  const project = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
+  const url = `https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${GEMINI_MODEL}:generateContent`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [
+          {
+            text: `Translate this recipe into ${LANG_NAMES[lang]} for home cooks. Keep every quantity, unit, temperature and time exactly. Keep dish names that have no common translation (e.g. kare-kare, pozole) as they are. Return the same number of ingredients and steps.`,
+          },
+        ],
+      },
+      contents: [{ role: "user", parts: [{ text: JSON.stringify(source) }] }],
+      generationConfig: {
+        temperature: 0.2,
+        maxOutputTokens: 4096,
+        responseMimeType: "application/json",
+        responseSchema: TRANSLATION_SCHEMA,
+      },
+    }),
+  }).catch(() => null);
+  if (!res || !res.ok) {
+    logger.error("Translate failed", { status: res?.status });
+    throw new HttpsError("unavailable", "Couldn't translate right now. Please try again.");
+  }
+  const body: any = await res.json();
+  let out: { title: string; ingredients: string[]; instructions: string[] };
+  try {
+    out = JSON.parse(body?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "{}");
+  } catch {
+    throw new HttpsError("internal", "Couldn't translate right now. Please try again.");
+  }
+  if (!out.title || !Array.isArray(out.ingredients) || !Array.isArray(out.instructions)) {
+    throw new HttpsError("internal", "Couldn't translate right now. Please try again.");
+  }
+  if (cacheRef) await cacheRef.set({ ...out, version, at: Timestamp.now() }).catch(() => {});
+  return out;
 });

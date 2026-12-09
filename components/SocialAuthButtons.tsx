@@ -10,6 +10,7 @@ import {
   signInWithGoogle,
   socialErrorMessage,
 } from "../lib/socialAuth";
+import { useT } from "../lib/i18n";
 
 const SITE = "https://gastro-b11b1.web.app";
 
@@ -24,6 +25,7 @@ export function SocialAuthButtons({
   mode: "signin" | "signup";
   onError: (msg: string) => void;
 }) {
+  const t = useT();
   const [apple, setApple] = useState(false);
   const [busy, setBusy] = useState<"apple" | "google" | null>(null);
   const google = googleAvailable();
@@ -87,7 +89,7 @@ export function SocialAuthButtons({
 
       <View style={styles.divider}>
         <View style={styles.line} />
-        <Text style={styles.dividerText}>or use email</Text>
+        <Text style={styles.dividerText}>{t("auth.orEmail")}</Text>
         <View style={styles.line} />
       </View>
     </View>
@@ -96,23 +98,22 @@ export function SocialAuthButtons({
 
 /** Plain-language privacy promise shown under the sign-in options. */
 export function TrustNote({ detailed }: { detailed?: boolean }) {
+  const t = useT();
   return (
     <View style={styles.trust}>
       <View style={styles.trustRow}>
         <Feather name="shield" size={14} color="#22c55e" />
-        <Text style={styles.trustTitle}>Your info stays yours</Text>
+        <Text style={styles.trustTitle}>{t("trust.title")}</Text>
       </View>
-      <Text style={styles.trustLine}>• We never sell or share your data with advertisers.</Text>
-      <Text style={styles.trustLine}>• No ads, no tracking across other apps.</Text>
+      <Text style={styles.trustLine}>• {t("trust.noSell")}</Text>
+      <Text style={styles.trustLine}>• {t("trust.noTrack")}</Text>
       {detailed ? (
         <>
-          <Text style={styles.trustLine}>
-            • We only keep your name, email and what you choose to post. With Apple you can hide your email.
-          </Text>
-          <Text style={styles.trustLine}>• Social sign-in never gives us your password or contacts.</Text>
+          <Text style={styles.trustLine}>• {t("trust.weKeep")}</Text>
+          <Text style={styles.trustLine}>• {t("trust.noPassword")}</Text>
         </>
       ) : null}
-      <Text style={styles.trustLine}>• Delete your account and data anytime in Settings.</Text>
+      <Text style={styles.trustLine}>• {t("trust.delete")}</Text>
       <Text style={styles.legal}>
         By continuing you agree to our{" "}
         <Text style={styles.link} onPress={() => Linking.openURL(`${SITE}/terms`)}>

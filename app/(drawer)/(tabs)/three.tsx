@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { addDoc, updateDoc, doc, getDoc, collection, serverTimestamp } from "firebase/firestore";
 import { noteHappyMoment } from "../../../lib/review";
+import { KITCHEN_FRIENDLY_MESSAGE, isClean } from "../../../lib/contentFilter";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { db, auth } from "../../../lib/firebase";
 import { MaterialCommunityIcons, FontAwesome } from "@expo/vector-icons";
@@ -178,6 +179,10 @@ export default function TabThreeScreen() {
     }
     if (title.trim().length > 200) {
       Alert.alert("Title too long", "Please keep the title under 200 characters.");
+      return;
+    }
+    if (!isClean([title, ingredients, instructions].join(" \n "))) {
+      Alert.alert("Keep it kitchen-friendly", KITCHEN_FRIENDLY_MESSAGE);
       return;
     }
     const prepMinutes = prepTime.trim() ? parseInt(prepTime, 10) : null;

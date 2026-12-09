@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { View, Text, StyleSheet, Pressable, Image, StatusBar, Alert } from "react-native";
 import { logOut } from "../../lib/account";
 import PushPrompt from "../../components/PushPrompt";
+import NamePrompt from "../../components/NamePrompt";
+import { useT } from "../../lib/i18n";
 import { Drawer } from "expo-router/drawer";
 import { DrawerContentScrollView } from "@react-navigation/drawer";
 import { useRouter, usePathname } from "expo-router";
@@ -52,6 +54,7 @@ const CHEF_WISDOM = [
 
 function CustomDrawerContent(props: any) {
   useThemeMode();
+  const t = useT();
   const router = useRouter();
   const currentPath = usePathname();
 
@@ -86,7 +89,7 @@ function CustomDrawerContent(props: any) {
 
   const menuItems = [
     {
-      label: "Home",
+      label: t("menu.home"),
       icon: "cutlery",
       path: "/(drawer)/(tabs)",
       badge: 0,
@@ -96,7 +99,7 @@ function CustomDrawerContent(props: any) {
       },
     },
     {
-      label: "Messages",
+      label: t("menu.messages"),
       icon: "comments",
       path: "/messages",
       badge: unreadChats + friendRequests,
@@ -106,7 +109,7 @@ function CustomDrawerContent(props: any) {
       },
     },
     {
-      label: "Notifications",
+      label: t("menu.notifications"),
       icon: "bell",
       path: "/notifications",
       badge: unreadCount,
@@ -116,7 +119,7 @@ function CustomDrawerContent(props: any) {
       },
     },
     {
-      label: "My Profile",
+      label: t("menu.profile"),
       icon: "user-o",
       path: "/profile",
       badge: 0,
@@ -126,7 +129,7 @@ function CustomDrawerContent(props: any) {
       },
     },
     {
-      label: "My Recipes",
+      label: t("menu.recipes"),
       icon: "book",
       path: "/recipes",
       badge: 0,
@@ -136,7 +139,17 @@ function CustomDrawerContent(props: any) {
       },
     },
     {
-      label: "Community Feed",
+      label: t("menu.favorites"),
+      icon: "bookmark",
+      path: "/favorites",
+      badge: 0,
+      action: () => {
+        props.navigation.closeDrawer();
+        router.push("/favorites" as any);
+      },
+    },
+    {
+      label: t("menu.community"),
       icon: "globe",
       path: "/community",
       badge: 0,
@@ -146,7 +159,7 @@ function CustomDrawerContent(props: any) {
       },
     },
     {
-      label: "Leaderboard",
+      label: t("menu.leaderboard"),
       icon: "trophy",
       path: "/leaderboard",
       badge: 0,
@@ -156,7 +169,7 @@ function CustomDrawerContent(props: any) {
       },
     },
     {
-      label: "Masterclass",
+      label: t("menu.masterclass"),
       icon: "graduation-cap",
       path: "/masterclassLibrary",
       badge: 0,
@@ -166,7 +179,7 @@ function CustomDrawerContent(props: any) {
       },
     },
     {
-      label: "Culinary Services",
+      label: t("menu.services"),
       icon: "handshake-o",
       path: "/services",
       badge: 0,
@@ -176,7 +189,7 @@ function CustomDrawerContent(props: any) {
       },
     },
     {
-      label: "Prep & Grocery",
+      label: t("menu.grocery"),
       icon: "shopping-basket",
       path: "/grocery",
       badge: 0,
@@ -186,7 +199,7 @@ function CustomDrawerContent(props: any) {
       },
     },
     {
-      label: "Settings",
+      label: t("menu.settings"),
       icon: "sliders",
       path: "/settings",
       badge: 0,
@@ -315,10 +328,10 @@ function CustomDrawerContent(props: any) {
         <Pressable
           style={styles.logoutBtn}
           onPress={() =>
-            Alert.alert("Log out?", undefined, [
-              { text: "Cancel", style: "cancel" },
+            Alert.alert(t("menu.logoutConfirm"), undefined, [
+              { text: t("common.cancel"), style: "cancel" },
               {
-                text: "Log Out",
+                text: t("menu.logout"),
                 style: "destructive",
                 onPress: async () => {
                   props.navigation.closeDrawer();
@@ -337,7 +350,7 @@ function CustomDrawerContent(props: any) {
           accessibilityLabel="Log out"
         >
           <FontAwesome name="sign-out" size={15} color="#ef4444" />
-          <Text style={styles.logoutText}>Log Out</Text>
+          <Text style={styles.logoutText}>{t("menu.logout")}</Text>
         </Pressable>
       </View>
     </View>
@@ -349,6 +362,7 @@ export default function DrawerLayout() {
   return (
     <>
     <PushPrompt uid={getAuth().currentUser?.uid} />
+    <NamePrompt uid={getAuth().currentUser?.uid} />
     <Drawer
       initialRouteName="(tabs)"
       drawerContent={(props) => <CustomDrawerContent {...props} />}
@@ -373,6 +387,7 @@ export default function DrawerLayout() {
       <Drawer.Screen name="about" options={{ title: "About" }} />
       <Drawer.Screen name="legal" options={{ title: "Legal" }} />
       <Drawer.Screen name="leaderboard" options={{ title: "Leaderboard" }} />
+      <Drawer.Screen name="favorites" options={{ title: "Favorites" }} />
     </Drawer>
     </>
   );

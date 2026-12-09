@@ -1,5 +1,6 @@
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { app } from "./firebase";
+import { getLang } from "./i18n";
 
 export type AiRecipe = {
   title: string;
@@ -11,13 +12,14 @@ export type AiRecipe = {
   remaining: number;
 };
 
-const generateFn = httpsCallable<{ prompt: string }, AiRecipe>(getFunctions(app), "generateRecipe", {
+const generateFn = httpsCallable<{ prompt: string; lang?: string }, AiRecipe>(getFunctions(app), "generateRecipe", {
   timeout: 70000,
 });
 
 export async function generateRecipe(prompt: string): Promise<AiRecipe> {
   try {
-    const res = await generateFn({ prompt });
+    // AI recipes come back in the app's language.
+    const res = await generateFn({ prompt, lang: getLang() });
     return res.data;
   } catch (err: any) {
     // Callable errors carry a user-facing message from the server.
@@ -26,6 +28,27 @@ export async function generateRecipe(prompt: string): Promise<AiRecipe> {
       throw new Error(err.message);
     }
     throw new Error("The recipe generator couldn't create a recipe right now. Please try again.");
+  }
+}
+
+export type RecipeTranslation = { title: string; ingredients: string[]; instructions: string[] };
+
+const translateFn = httpsCallable<
+  { recipeId?: string; title?: string; ingredients?: string[] | string; instructions?: string[] | string; lang: string },
+  RecipeTranslation
+>(getFunctions(app), "translateRecipe", { timeout: 70000 });
+
+/** Translates a GASTRO recipe (by id) or any recipe text into `lang`. */
+export async function translateRecipe(
+  input: { recipeId?: string; title?: string; ingredients?: string[] | string; instructions?: string[] | string },
+  lang: string
+) {
+  try {
+    return (await translateFn({ ...input, lang })).data;
+  } catch (err: any) {
+    const code = String(err?.code || "");
+    if (code.includes("resource-exhausted")) throw new Error(err.message);
+    throw new Error("Couldn't translate right now. Please try again.");
   }
 }
 

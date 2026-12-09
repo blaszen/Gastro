@@ -43,6 +43,7 @@ import {
 } from "../../lib/social";
 import { useProfiles } from "../../lib/community";
 import GroupModal from "../../components/GroupModal";
+import { KITCHEN_FRIENDLY_MESSAGE, isClean, maskBadWords } from "../../lib/contentFilter";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
 
 interface Message {
@@ -160,7 +161,8 @@ export default function ChatScreen() {
 
   // Send a text message
   const handleSendMessage = async () => {
-    const trimmed = inputText.trim();
+    // Crude words are starred out before they're sent (and shown, below).
+    const trimmed = maskBadWords(inputText.trim());
     if (!trimmed || !currentUser || !threadId) return;
 
     setInputText("");
@@ -243,7 +245,7 @@ export default function ChatScreen() {
                 isMe ? styles.textMe : styles.textOther,
               ]}
             >
-              {item.text}
+              {maskBadWords(item.text)}
             </Text>
           ) : null}
         </View>
@@ -373,7 +375,11 @@ export default function ChatScreen() {
                   <Pressable
                     style={styles.sheetAction}
                     onPress={() =>
-                      Alert.prompt("Rename group", undefined, (v) => v?.trim() && renameGroup(group.id, v).catch(() => {}), "plain-text", group.name)
+                      Alert.prompt("Rename group", undefined, (v) => {
+                        if (!v?.trim()) return;
+                        if (!isClean(v)) return Alert.alert("Keep it kitchen-friendly", KITCHEN_FRIENDLY_MESSAGE);
+                        renameGroup(group.id, v).catch(() => {});
+                      }, "plain-text", group.name)
                     }
                   >
                     <FontAwesome name="pencil" size={14} color="#f59e0b" />

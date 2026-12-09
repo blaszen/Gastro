@@ -26,6 +26,8 @@ import { reauthenticate, deleteAccount } from "../../lib/account";
 import { primaryProvider, reauthenticateSocial, signOutSocial, SignInCancelled } from "../../lib/socialAuth";
 import { unregisterPush } from "../../lib/push";
 import { openStoreReview } from "../../lib/review";
+import { claimName, nameProblem } from "../../lib/names";
+import { LANGUAGES, setLang, useLang, useT } from "../../lib/i18n";
 import { useUserStore } from "../../store/userStore";
 import { useThemeMode, ThemePreference, themedStyles, tc, statusBarStyle } from "../../lib/theme";
 import ScreenHeader from "../../components/ScreenHeader";
@@ -42,6 +44,8 @@ const THEME_OPTIONS: { value: ThemePreference; label: string; icon: any }[] = [
 export default function SettingsScreen() {
   const router = useRouter();
   const { preference, setPreference } = useThemeMode();
+  const lang = useLang();
+  const t = useT();
   const setUser = useUserStore((s) => s.setUser);
   const user = auth.currentUser;
 
@@ -94,22 +98,17 @@ export default function SettingsScreen() {
   const saveName = async () => {
     const name = nameDraft.trim();
     if (!user || !name) return;
-    if (name.length > 40) {
-      Alert.alert("Name too long", "Please use 40 characters or fewer.");
+    const problem = nameProblem(name);
+    if (problem) {
+      Alert.alert("Try another name", problem);
       return;
     }
     setSavingName(true);
     try {
-      await updateProfile(user, { displayName: name });
-      await setDoc(
-        doc(db, "users", user.uid),
-        { uid: user.uid, displayName: name, displayNameLower: name.toLowerCase(), updatedAt: new Date().toISOString() },
-        { merge: true }
-      );
+      await claimName(name);
       setNameModal(false);
-    } catch (err) {
-      console.error("Name update failed:", err);
-      Alert.alert("Error", "Couldn't update your name. Please try again.");
+    } catch (err: any) {
+      Alert.alert("Couldn't change your name", err?.message || "Please try again.");
     } finally {
       setSavingName(false);
     }
@@ -277,6 +276,29 @@ export default function SettingsScreen() {
               );
             })}
           </View>
+        </View>
+
+        {/* Language */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t("settings.language")}</Text>
+          <View style={styles.langGrid}>
+            {LANGUAGES.map((l) => {
+              const active = lang === l.code;
+              return (
+                <Pressable
+                  key={l.code}
+                  style={[styles.langBtn, active && styles.segmentBtnActive]}
+                  onPress={() => setLang(l.code)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={l.english}
+                >
+                  <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{l.name}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={styles.langHint}>{t("settings.languageHint")}</Text>
         </View>
 
         {/* Account */}
@@ -525,6 +547,19 @@ export default function SettingsScreen() {
 }
 
 const styles = themedStyles({
+  langGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  langBtn: {
+    flexGrow: 1,
+    flexBasis: "45%",
+    height: 42,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#181b20",
+    borderWidth: 1,
+    borderColor: "#27272a",
+  },
+  langHint: { color: "#71717a", fontSize: 12, marginTop: 8, lineHeight: 17 },
   safeArea: { flex: 1, backgroundColor: "#0f1115" },
   blockedRow: {
     flexDirection: "row",

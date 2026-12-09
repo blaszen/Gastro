@@ -17,6 +17,7 @@ import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../../lib/firebase";
 import { router } from "expo-router";
 import { SocialAuthButtons, TrustNote } from "../../components/SocialAuthButtons";
+import { useT } from "../../lib/i18n";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -24,6 +25,7 @@ export default function Login() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const t = useT();
 
   const onLogin = async () => {
     if (!email || !password) {
@@ -97,7 +99,7 @@ export default function Login() {
 
           {/* Login Card */}
           <View style={styles.formCard}>
-            <Text style={styles.formTitle}>Welcome back</Text>
+            <Text style={styles.formTitle}>{t("auth.welcomeBack")}</Text>
 
             <SocialAuthButtons mode="signin" onError={setError} />
 
@@ -180,7 +182,7 @@ export default function Login() {
               onPress={() => router.push("/auth/register")}
             >
               <Text style={styles.secondaryButtonText}>
-                New here? <Text style={styles.secondaryButtonAccent}>Create a free account</Text>
+                {t("auth.newHere")} <Text style={styles.secondaryButtonAccent}>{t("auth.createFree")}</Text>
               </Text>
             </TouchableOpacity>
 

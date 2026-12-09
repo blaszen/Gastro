@@ -47,6 +47,7 @@ import {
 } from "../../lib/grocery";
 import ScreenHeader from "../../components/ScreenHeader";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
+import { useT } from "../../lib/i18n";
 
 const LISTS: { value: ListType; label: string; icon: any }[] = [
   { value: "grocery", label: "Grocery", icon: "shopping-basket" },
@@ -55,6 +56,7 @@ const LISTS: { value: ListType; label: string; icon: any }[] = [
 
 export default function GroceryScreen() {
   useThemeMode();
+  const t = useT();
   const uid = auth.currentUser?.uid;
   const [items, setItems] = useState<GroceryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -350,7 +352,7 @@ export default function GroceryScreen() {
                 >
                   <FontAwesome name={l.icon} size={12} color={active ? tc("#0f1115") : tc("#a1a1aa")} />
                   <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                    {l.label}
+                    {t(l.value === "grocery" ? "grocery.grocery" : "grocery.prep")}
                     {count ? ` · ${count}` : ""}
                   </Text>
                 </Pressable>
@@ -379,7 +381,7 @@ export default function GroceryScreen() {
 
         {activeList === "grocery" && listItems.length > 0 ? (
           <View style={styles.groupRow}>
-            <Text style={styles.groupLabel}>Group by</Text>
+            <Text style={styles.groupLabel}>{t("grocery.groupBy")}</Text>
             {(["dish", "aisle"] as const).map((g) => (
               <Pressable
                 key={g}
@@ -392,7 +394,7 @@ export default function GroceryScreen() {
                   color={groupBy === g ? "#111318" : tc("#a1a1aa")}
                 />
                 <Text style={[styles.groupChipText, groupBy === g && styles.groupChipTextActive]}>
-                  {g === "dish" ? "Recipe" : "Store aisle"}
+                  {g === "dish" ? t("grocery.byRecipe") : t("grocery.byAisle")}
                 </Text>
               </Pressable>
             ))}
@@ -406,7 +408,7 @@ export default function GroceryScreen() {
             contentContainerStyle={styles.dishChips}
             keyboardShouldPersistTaps="handled"
           >
-            <Text style={styles.groupLabel}>Prepping for</Text>
+            <Text style={styles.groupLabel}>{t("grocery.preppingFor")}</Text>
             {prepDishes.map((d) => (
               <Pressable
                 key={d}
@@ -424,7 +426,7 @@ export default function GroceryScreen() {
             {Platform.OS === "ios" ? (
               <Pressable style={styles.groupChip} onPress={newDish}>
                 <FontAwesome name="plus" size={10} color="#f59e0b" />
-                <Text style={[styles.groupChipText, { color: "#f59e0b" }]}>New dish</Text>
+                <Text style={[styles.groupChipText, { color: "#f59e0b" }]}>{t("grocery.newDish")}</Text>
               </Pressable>
             ) : null}
           </ScrollView>
