@@ -23,10 +23,10 @@ import {
   reauthenticateWithCredential,
   revokeAccessToken,
   signInWithCredential,
-  updateProfile,
 } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 import { auth, db } from "./firebase";
+import { claimName, nameProblem } from "./names";
 
 // OAuth client IDs from Firebase (Project settings → Your apps → iOS app).
 // These are public identifiers, not secrets.
@@ -62,27 +62,27 @@ function configureGoogle() {
   googleConfigured = true;
 }
 
-/** First sign-in: create the profile doc the rest of the app expects. */
+/** First sign-in: create the profile doc and reserve a unique name. */
 async function ensureProfile(cred: UserCredential, fallbackName?: string) {
   const user = cred.user;
-  if (!user.displayName && fallbackName) {
-    await updateProfile(user, { displayName: fallbackName.slice(0, 40) }).catch(() => {});
-  }
   if (!getAdditionalUserInfo(cred)?.isNewUser) return;
-  const name = (user.displayName || fallbackName || "").slice(0, 40);
   const now = new Date().toISOString();
   await setDoc(
     doc(db, "users", user.uid),
     {
       uid: user.uid,
       email: (user.email || "").toLowerCase(),
-      ...(name ? { displayName: name, displayNameLower: name.toLowerCase() } : {}),
       photoURL: user.photoURL || "",
       createdAt: now,
       notificationsSeenAt: now,
     },
     { merge: true }
   ).catch((e) => console.error("Profile creation failed:", e));
+  // Apple/Google names can collide ("Josh"): take a numbered one if needed;
+  // the chef can change it any time in Settings.
+  const wanted = (user.displayName || fallbackName || "").trim().slice(0, 30);
+  const safe = wanted && !nameProblem(wanted) ? wanted : "Chef";
+  await claimName(safe, true).catch((e) => console.error("Name claim failed:", e));
 }
 
 // ------------------------------------------------------------------ Apple

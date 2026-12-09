@@ -15,6 +15,7 @@ import { getAuth } from "firebase/auth";
 import ScreenHeader from "../../components/ScreenHeader";
 import { LeaderboardEntry, POINTS, useCookCount, useLeaderboard, useMyStanding } from "../../lib/leaderboard";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
+import { useT } from "../../lib/i18n";
 
 const MEDALS = ["#f59e0b", "#a1a1aa", "#b45309"];
 
@@ -66,6 +67,7 @@ function Row({ entry, rank, isMe }: { entry: LeaderboardEntry; rank: number; isM
 
 export default function LeaderboardScreen() {
   useThemeMode();
+  const t = useT();
   const router = useRouter();
   const uid = getAuth().currentUser?.uid;
   const { entries, loading } = useLeaderboard(50);
@@ -75,17 +77,17 @@ export default function LeaderboardScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
-      <ScreenHeader title="Leaderboard" subtitle="Top contributors in the GASTRO kitchen" />
+      <ScreenHeader title={t("leaderboard.title")} subtitle={t("leaderboard.subtitle")} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {/* Your standing */}
         <View style={styles.meCard}>
           <View style={styles.meTop}>
             <View>
-              <Text style={styles.meLabel}>YOUR POINTS</Text>
+              <Text style={styles.meLabel}>{t("leaderboard.yourPoints")}</Text>
               <Text style={styles.mePoints}>{(me?.points || 0).toLocaleString()}</Text>
             </View>
             <View style={styles.meRank}>
-              <Text style={styles.meLabel}>RANK</Text>
+              <Text style={styles.meLabel}>{t("leaderboard.rank")}</Text>
               <Text style={styles.meRankText}>{rank ? `#${rank}` : "—"}</Text>
             </View>
           </View>
@@ -97,12 +99,12 @@ export default function LeaderboardScreen() {
         </View>
 
         {/* How to earn */}
-        <Text style={styles.section}>How to earn points</Text>
+        <Text style={styles.section}>{t("leaderboard.howToEarn")}</Text>
         <View style={styles.earnRow}>
           {[
-            ["cutlery", `+${POINTS.recipe}`, "Share a public recipe", () => router.push("/(drawer)/(tabs)/three" as any)],
-            ["heart", `+${POINTS.save}`, "A cook saves your recipe", null],
-            ["graduation-cap", `+${POINTS.lesson}`, "Finish a lesson", () => router.push("/masterclassLibrary" as any)],
+            ["cutlery", `+${POINTS.recipe}`, t("leaderboard.shareRecipe"), () => router.push("/(drawer)/(tabs)/three" as any)],
+            ["heart", `+${POINTS.save}`, t("leaderboard.saved"), null],
+            ["graduation-cap", `+${POINTS.lesson}`, t("leaderboard.lesson"), () => router.push("/masterclassLibrary" as any)],
           ].map(([icon, pts, label, go]: any) => (
             <Pressable key={label} style={styles.earn} onPress={go || undefined} disabled={!go}>
               <FontAwesome name={icon} size={16} color="#f59e0b" />
@@ -112,7 +114,7 @@ export default function LeaderboardScreen() {
           ))}
         </View>
 
-        <Text style={styles.section}>Top cooks</Text>
+        <Text style={styles.section}>{t("leaderboard.topCooks")}</Text>
         {loading ? (
           <ActivityIndicator color="#f59e0b" style={{ marginTop: 30 }} />
         ) : entries.length ? (

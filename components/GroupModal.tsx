@@ -18,6 +18,7 @@ import { GroupMember, MAX_GROUP_SIZE, addGroupMembers, createGroup, useFriends }
 import { useProfiles } from "../lib/community";
 import { useBlockedIds } from "../lib/moderation";
 import { themedStyles, tc, useThemeMode } from "../lib/theme";
+import { KITCHEN_FRIENDLY_MESSAGE, isClean } from "../lib/contentFilter";
 
 /**
  * "New Group" (pick a name + friends) or, with `threadId`, "Add Members" to an
@@ -75,6 +76,10 @@ export default function GroupModal({
 
   const submit = async () => {
     if (!me || !canSubmit) return;
+    if (!adding && !isClean(name)) {
+      Alert.alert("Keep it kitchen-friendly", KITCHEN_FRIENDLY_MESSAGE);
+      return;
+    }
     const members: GroupMember[] = [...picked].map((uid) => {
       const f = friends.find((x) => x.uid === uid);
       return { uid, displayName: nameFor(uid, f?.displayName), photoURL: photoFor(uid, f?.photoURL) };

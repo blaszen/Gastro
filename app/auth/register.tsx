@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { SocialAuthButtons, TrustNote } from "../../components/SocialAuthButtons";
+import { claimName, isNameTaken, nameProblem } from "../../lib/names";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
@@ -38,26 +39,36 @@ export default function Register() {
       setError("Password must be at least 6 characters.");
       return;
     }
+    const problem = nameProblem(cleanName);
+    if (problem) {
+      setError(problem);
+      return;
+    }
 
     setError("");
     setLoading(true);
 
     try {
+      // Names are unique: check before creating the account.
+      if (await isNameTaken(cleanName)) {
+        setError(`"${cleanName}" is taken. Try adding a last initial or a nickname.`);
+        return;
+      }
       const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-      await updateProfile(cred.user, { displayName: cleanName.slice(0, 40) });
       // Create the profile right away so friends can find this chef by email.
       await setDoc(
         doc(db, "users", cred.user.uid),
         {
           uid: cred.user.uid,
           email: cleanEmail,
-          displayName: cleanName.slice(0, 40),
           photoURL: "",
           createdAt: new Date().toISOString(),
           notificationsSeenAt: new Date().toISOString(),
         },
         { merge: true }
       ).catch((e) => console.error("Profile creation failed:", e));
+      // Reserve the name (adds a number only if someone grabbed it a moment ago).
+      await claimName(cleanName, true).catch((e) => console.error("Name claim failed:", e));
       router.replace("/(drawer)");
     } catch (e: any) {
       const code = e?.code || "";

@@ -198,7 +198,7 @@ export default function DiscoverScreen() {
           action={{
             icon: "bookmark-o",
             label: "Favorites",
-            onPress: () => router.push("/(drawer)/(tabs)/five" as any),
+            onPress: () => router.push("/favorites" as any),
           }}
         />
 

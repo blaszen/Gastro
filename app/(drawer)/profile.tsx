@@ -31,6 +31,8 @@ import {
 } from "firebase/firestore";
 import * as ImagePicker from "expo-image-picker";
 import { db } from "../../lib/firebase";
+import { claimName, nameProblem } from "../../lib/names";
+import { KITCHEN_FRIENDLY_MESSAGE, isClean } from "../../lib/contentFilter";
 import ScreenHeader from "../../components/ScreenHeader";
 import { uploadImageAsync, isRemoteUrl } from "../../lib/uploadImage";
 import RecipeImage from "../../components/RecipeImage";
@@ -127,17 +129,33 @@ export default function ProfileModal() {
       Alert.alert("Name required", "Please enter a display name.");
       return;
     }
+    const fields = [draft.headline, draft.bio, draft.cuisines, draft.location];
+    if (fields.some((f) => !isClean(f))) {
+      Alert.alert("Keep it kitchen-friendly", KITCHEN_FRIENDLY_MESSAGE);
+      return;
+    }
+    if (name !== currentUser.displayName) {
+      const problem = nameProblem(name);
+      if (problem) {
+        Alert.alert("Try another name", problem);
+        return;
+      }
+    }
     setSavingProfile(true);
     try {
       if (name !== currentUser.displayName) {
-        await updateProfile(currentUser, { displayName: name });
+        // Unique names are claimed on the server; stop here if it's taken.
+        try {
+          await claimName(name);
+        } catch (e: any) {
+          Alert.alert("Couldn't change your name", e?.message || "Please try again.");
+          return;
+        }
       }
       await setDoc(
         doc(db, "users", currentUser.uid),
         {
           uid: currentUser.uid,
-          displayName: name,
-          displayNameLower: name.toLowerCase(),
           headline: draft.headline.trim().slice(0, 60),
           bio: draft.bio.trim().slice(0, 300),
           cuisines: draft.cuisines.trim().slice(0, 80),

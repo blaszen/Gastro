@@ -20,10 +20,11 @@ service cloud.firestore {
       allow create: if isUser(uid)
         && request.resource.data.get('uid', uid) == uid
         && !request.resource.data.keys().hasAny(['points', 'stats', 'statsUpdatedAt']);
+      // Names are unique and only change through the claimDisplayName function.
       allow update: if isUser(uid)
         && request.resource.data.get('uid', uid) == uid
         && !request.resource.data.diff(resource.data).affectedKeys()
-              .hasAny(['points', 'stats', 'statsUpdatedAt']);
+              .hasAny(['points', 'stats', 'statsUpdatedAt', 'displayName', 'displayNameLower', 'nameNeedsUpdate']);
       // Owners can delete their profile (Settings → Delete Account).
       allow delete: if isUser(uid);
 
@@ -86,8 +87,29 @@ service cloud.firestore {
       }
     }
 
+    // ---------- Reserved chef names (written by Cloud Functions) ----------
+    // Anyone may check whether one name is taken (sign-up runs before login);
+    // nobody can list them all.
+    match /usernames/{key} {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // ---------- Videos (curated in the Firebase console) ----------
+    match /videos/{videoId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
     // ---------- Recipes ----------
     match /recipes/{recipeId} {
+      // AI translations, cached by Cloud Functions.
+      match /translations/{lang} {
+        allow read: if signedIn() && (
+          get(/databases/$(database)/documents/recipes/$(recipeId)).data.isPublic == true
+          || get(/databases/$(database)/documents/recipes/$(recipeId)).data.userId == request.auth.uid);
+        allow write: if false;
+      }
       allow read: if signedIn()
         && (resource.data.isPublic == true || resource.data.userId == request.auth.uid);
       allow create: if signedIn()

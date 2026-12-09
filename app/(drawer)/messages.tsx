@@ -37,6 +37,7 @@ import { useProfiles } from "../../lib/community";
 import { useBlockedIds } from "../../lib/moderation";
 import ScreenHeader from "../../components/ScreenHeader";
 import GroupModal from "../../components/GroupModal";
+import { maskBadWords } from "../../lib/contentFilter";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
 
 type Tab = "chats" | "friends";
@@ -199,7 +200,7 @@ export default function MessagesScreen() {
               <Text style={[styles.time, unread && styles.timeUnread]}>{shortTime(item.updatedAt)}</Text>
             </View>
             <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={1}>
-              {item.lastMessage ? `${who}${item.lastMessage}` : `${item.participants.length} members`}
+              {item.lastMessage ? `${who}${maskBadWords(item.lastMessage)}` : `${item.participants.length} members`}
             </Text>
           </View>
           {unread ? <View style={styles.unreadDot} /> : null}
@@ -222,7 +223,7 @@ export default function MessagesScreen() {
           </View>
           <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={1}>
             {item.lastSenderId === uid ? "You: " : ""}
-            {item.lastMessage || "Say hello 👋"}
+            {item.lastMessage ? maskBadWords(item.lastMessage) : "Say hello 👋"}
           </Text>
         </View>
         {unread ? <View style={styles.unreadDot} /> : null}

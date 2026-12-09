@@ -58,10 +58,8 @@ export async function syncPublicProfile(user: User) {
     uid: user.uid,
     email: (user.email || "").toLowerCase(),
   };
-  if (user.displayName) {
-    data.displayName = user.displayName;
-    data.displayNameLower = user.displayName.toLowerCase();
-  }
+  // Names are unique and owned by the server (claimDisplayName), so the app
+  // never writes displayName here.
   if (user.photoURL) data.photoURL = user.photoURL;
   await setDoc(doc(db, "users", user.uid), data, { merge: true }).catch(() => {});
 }

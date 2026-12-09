@@ -1,5 +1,6 @@
 import React from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { useT } from '../../../lib/i18n';
 import { Tabs } from 'expo-router';
 import { Platform } from 'react-native';
 
@@ -16,6 +17,7 @@ function TabBarIcon(props: {
 
 export default function TabLayout() {
   useThemeMode();
+  const t = useT();
   return (
     <Tabs
       screenOptions={{
@@ -41,7 +43,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
+          title: t('tabs.home'),
           tabBarIcon: ({ color }) => <TabBarIcon name="cutlery" color={color} />,
           headerShown: false,
         }}
@@ -49,7 +51,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="two"
         options={{
-          title: 'Search',
+          title: t('tabs.search'),
           tabBarIcon: ({ color }) => <TabBarIcon name="search" color={color} />,
           headerShown: false,
         }}
@@ -57,7 +59,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="three"
         options={{
-          title: 'Create',
+          title: t('tabs.create'),
           tabBarIcon: ({ color }) => <TabBarIcon name="pencil" color={color} />,
           headerShown: false,
         }}
@@ -65,8 +67,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="five"
         options={{
-          title: 'Favorites',
-          tabBarIcon: ({ color }) => <TabBarIcon name="bookmark" color={color} />,
+          title: t('tabs.videos'),
+          tabBarIcon: ({ color }) => <TabBarIcon name="play-circle" color={color} />,
           headerShown: false,
         }}
       />

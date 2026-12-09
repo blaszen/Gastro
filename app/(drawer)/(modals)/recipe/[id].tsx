@@ -23,9 +23,15 @@ import { toggleFavoriteRecipe } from "../../../../lib/favorites";
 import RecipeImage from "../../../../components/RecipeImage";
 import ShareRecipeModal from "../../../../components/ShareRecipeModal"; // Adjust path to ShareRecipeModal if needed
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../../../lib/theme";
+import { langName, useLang, useT } from "../../../../lib/i18n";
+import { RecipeTranslation, translateRecipe } from "../../../../lib/aiRecipe";
 
 export default function RecipeModal() {
   useThemeMode();
+  const lang = useLang();
+  const t = useT();
+  const [translation, setTranslation] = useState<RecipeTranslation | null>(null);
+  const [translating, setTranslating] = useState(false);
   const { id } = useLocalSearchParams();
   const router = useRouter();
 
@@ -94,6 +100,20 @@ export default function RecipeModal() {
       Alert.alert("Error", "Couldn't add ingredients to your list.");
     } finally {
       setBusy(null);
+    }
+  };
+
+  const toggleTranslation = async () => {
+    if (translation) return setTranslation(null);
+    const recipeId = typeof id === "string" ? id : "";
+    if (!recipeId) return;
+    setTranslating(true);
+    try {
+      setTranslation(await translateRecipe({ recipeId }, lang));
+    } catch (err: any) {
+      Alert.alert("Translation", err?.message || "Couldn't translate right now.");
+    } finally {
+      setTranslating(false);
     }
   };
 
@@ -318,7 +338,28 @@ export default function RecipeModal() {
 
         {/* Title & Author Meta Header */}
         <View style={styles.detailsHeader}>
-          <Text style={styles.title}>{recipe.title || "Untitled Recipe"}</Text>
+          <Text style={styles.title}>{translation?.title || recipe.title || "Untitled Recipe"}</Text>
+          {lang !== "en" ? (
+            <Pressable
+              style={styles.translateBtn}
+              onPress={toggleTranslation}
+              disabled={translating}
+              accessibilityRole="button"
+            >
+              {translating ? (
+                <ActivityIndicator size="small" color="#f59e0b" />
+              ) : (
+                <MaterialCommunityIcons name="translate" size={14} color="#f59e0b" />
+              )}
+              <Text style={styles.translateText}>
+                {translating
+                  ? t("recipe.translating")
+                  : translation
+                  ? t("recipe.showOriginal")
+                  : t("recipe.translate", { lang: langName(lang) })}
+              </Text>
+            </Pressable>
+          ) : null}
 
           <Pressable
             style={styles.authorBadge}
@@ -369,7 +410,7 @@ export default function RecipeModal() {
             ) : (
               <>
                 <FontAwesome name="shopping-basket" size={14} color={tc("#0f1115")} />
-                <Text style={styles.primaryActionText}>Add to Grocery List</Text>
+                <Text style={styles.primaryActionText}>{t("recipe.addGrocery")}</Text>
               </>
             )}
           </Pressable>
@@ -416,7 +457,7 @@ export default function RecipeModal() {
           ) : (
             <>
               <MaterialCommunityIcons name="knife" size={16} color="#f59e0b" />
-              <Text style={styles.prepActionText}>Prep this dish</Text>
+              <Text style={styles.prepActionText}>{t("recipe.prepDish")}</Text>
             </>
           )}
         </Pressable>
@@ -425,7 +466,7 @@ export default function RecipeModal() {
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeaderRow}>
             <MaterialCommunityIcons name="silverware-fork-knife" size={18} color="#f59e0b" />
-            <Text style={styles.sectionTitle}>Ingredients</Text>
+            <Text style={styles.sectionTitle}>{t("recipe.ingredients")}</Text>
             <View style={styles.countPill}>
               <Text style={styles.countPillText}>{ingredientsList.length}</Text>
             </View>
@@ -433,7 +474,7 @@ export default function RecipeModal() {
 
           {ingredientsList.length > 0 ? (
             <View style={styles.listCard}>
-              {ingredientsList.map((item, idx) => (
+              {(translation?.ingredients || ingredientsList).map((item, idx) => (
                 <View
                   key={idx}
                   style={[
@@ -455,12 +496,14 @@ export default function RecipeModal() {
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeaderRow}>
             <MaterialCommunityIcons name="book-open-outline" size={18} color="#f59e0b" />
-            <Text style={styles.sectionTitle}>Instructions</Text>
+            <Text style={styles.sectionTitle}>{t("recipe.instructions")}</Text>
           </View>
 
           <View style={styles.listCard}>
             <Text style={styles.instructionsText}>
-              {recipe.instructions || "No instructions provided for this recipe."}
+              {translation
+                ? translation.instructions.map((step, i) => `${i + 1}. ${step}`).join("\n\n")
+                : recipe.instructions || "No instructions provided for this recipe."}
             </Text>
           </View>
         </View>
@@ -486,6 +529,19 @@ export default function RecipeModal() {
 }
 
 const styles = themedStyles({
+  translateBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 6,
+    marginTop: 8,
+    marginBottom: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    backgroundColor: "rgba(245, 158, 11, 0.12)",
+  },
+  translateText: { color: "#f59e0b", fontSize: 12, fontWeight: "800" },
   disabled: { opacity: 0.5 },
   topActions: { flexDirection: "row", alignItems: "center", gap: 10 },
   favBtn: {

@@ -1,700 +1,276 @@
-import React, { useState, useCallback } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
   ScrollView,
-  Pressable,
   Image,
-  StyleSheet,
-  ActivityIndicator,
-  Linking,
+  Pressable,
   SafeAreaView,
   StatusBar,
-  Alert,
-  RefreshControl,
+  ActivityIndicator,
   Modal,
+  Linking,
+  useWindowDimensions,
 } from "react-native";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useFocusEffect } from "@react-navigation/native";
-import { fetchUserFavorites, toggleFavoriteRecipe } from "../../../lib/favorites";
-import { getRecipeInformation } from "../../../lib/spoonacular";
+import YoutubePlayer from "react-native-youtube-iframe";
 import { useRouter } from "expo-router";
 import TabHeader from "../../../components/TabHeader";
-import SearchBar, { matchesRecipe } from "../../../components/SearchBar";
-import RecipeImage from "../../../components/RecipeImage";
+import { SERIES, Video, thumbnailFor, useVideos } from "../../../lib/videos";
+import { useT } from "../../../lib/i18n";
+import { SUPPORT_EMAIL } from "../../../lib/appInfo";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../../lib/theme";
 
-interface ExtendedIngredient {
-  id: number;
-  original: string;
-}
 
-interface InstructionStep {
-  number: number;
-  step: string;
-}
-
-interface Recipe {
-  id: string | number;
-  recipeId?: string | number;
-  title?: string;
-  recipeTitle?: string;
-  name?: string;
-  caption?: string;
-  image?: string;
-  imageUrl?: string;
-  photoUrl?: string;
-  sourceUrl?: string;
-  url?: string;
-  readyInMinutes?: number;
-  servings?: number;
-  instructions?: string;
-  extendedIngredients?: ExtendedIngredient[];
-  analyzedInstructions?: {
-    steps: InstructionStep[];
-  }[];
-  item?: any;
-}
-
-export default function FavoritesScreen() {
+function Badge({ label }: { label?: string }) {
   useThemeMode();
-  const router = useRouter();
-  const [favorites, setFavorites] = useState<Recipe[]>([]);
-  const [term, setTerm] = useState("");
-  const [loading, setLoading] = useState<boolean>(true);
-  const [refreshing, setRefreshing] = useState<boolean>(false);
-
-  // Recipe Modal Detail States
-  const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
-  const [recipeModalVisible, setRecipeModalVisible] = useState(false);
-  const [loadingDetails, setLoadingDetails] = useState(false);
-
-  // Fetch full favorite recipes on mount and screen focus
-  const loadFavoritesData = async () => {
-    try {
-      setLoading(true);
-      const favRecipes = await fetchUserFavorites();
-      setFavorites(favRecipes || []);
-    } catch (err) {
-      console.error("Error loading favorites:", err);
-      Alert.alert("Error", "Could not load saved favorites.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
-  useFocusEffect(
-    useCallback(() => {
-      loadFavoritesData();
-    }, [])
+  if (!label) return null;
+  return (
+    <View style={styles.badge}>
+      <Text style={styles.badgeText}>{label}</Text>
+    </View>
   );
+}
 
-  const onRefresh = () => {
-    setRefreshing(true);
-    loadFavoritesData();
-  };
+function VideoCard({ video, onPress, wide }: { video: Video; onPress: () => void; wide?: boolean }) {
+  useThemeMode();
+  return (
+    <Pressable style={[styles.card, wide && styles.cardWide]} onPress={onPress} accessibilityLabel={`Play ${video.title}`}>
+      <View>
+        <Image source={{ uri: thumbnailFor(video.youtubeId) }} style={[styles.thumb, wide && styles.thumbWide]} />
+        <View style={styles.playDot}>
+          <FontAwesome name="play" size={wide ? 18 : 12} color="#111318" style={{ marginLeft: 2 }} />
+        </View>
+        {video.duration ? (
+          <View style={styles.duration}>
+            <Text style={styles.durationText}>{video.duration}</Text>
+          </View>
+        ) : null}
+      </View>
+      <View style={styles.cardBody}>
+        <Text style={[styles.cardTitle, wide && styles.cardTitleWide]} numberOfLines={2}>
+          {video.title}
+        </Text>
+        <View style={styles.cardMeta}>
+          <Text style={styles.creator} numberOfLines={1}>
+            {video.creatorName}
+          </Text>
+          <Badge label={video.label} />
+        </View>
+      </View>
+    </Pressable>
+  );
+}
 
-  // Remove recipe from favorites (Optimistic update)
-  const handleRemoveFavorite = async (recipe: Recipe) => {
-    const recipeIdStr = String(recipe.recipeId || recipe.id);
+export default function VideosScreen() {
+  useThemeMode();
+  const t = useT();
+  const router = useRouter();
+  const { width } = useWindowDimensions();
+  const { videos, loading } = useVideos();
+  const [playing, setPlaying] = useState<Video | null>(null);
 
-    // Optimistically filter out from UI
-    setFavorites((prev) =>
-      prev.filter((r) => String(r.recipeId || r.id) !== recipeIdStr)
-    );
-
-    // Close modal if the deleted item is currently viewed in modal
-    if (
-      selectedRecipe &&
-      String(selectedRecipe.recipeId || selectedRecipe.id) === recipeIdStr
-    ) {
-      setRecipeModalVisible(false);
-    }
-
-    try {
-      await toggleFavoriteRecipe(recipe, true);
-    } catch (err) {
-      console.error("Error removing favorite from Firestore:", err);
-      setFavorites((prev) => [...prev, recipe]);
-      Alert.alert("Error", "Failed to remove favorite. Please try again.");
-    }
-  };
-
-  // Community recipes have Firestore ids; web (Spoonacular) recipes are numeric.
-  const handleViewRecipe = (recipe: Recipe) => {
-    const targetId = String(recipe.recipeId || recipe.id || "");
-    if (!targetId) return;
-    router.push((/^\d+$/.test(targetId) ? `/spoon/${targetId}` : `/recipe/${targetId}`) as any);
-  };
-
-  const handleOpenExternalLink = async (url?: string | null) => {
-    if (!url) {
-      Alert.alert("Notice", "External source link not available.");
-      return;
-    }
-    try {
-      await Linking.openURL(url);
-    } catch (error) {
-      console.error("Failed opening link:", error);
-      Alert.alert("Error", "Could not open external link.");
-    }
-  };
+  const featured = videos.find((v) => v.featured) || videos[0];
+  const playerHeight = Math.round(((width - 40) * 9) / 16);
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
+      <TabHeader title={t("videos.title")} subtitle={t("videos.subtitle")} />
 
-      <TabHeader
-        title="Favorites"
-        subtitle={loading ? "Your saved recipes" : `${favorites.length} saved recipe${favorites.length === 1 ? "" : "s"}`}
-        action={{ icon: "search", label: "Discover recipes", onPress: () => router.push("/(drawer)/(tabs)/two" as any) }}
-      />
-
-      <ScrollView
-        style={styles.container}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor="#f59e0b"
-            colors={["#f59e0b"]}
-          />
-        }
-      >
-        {favorites.length > 0 ? (
-          <View style={{ marginBottom: 16 }}>
-            <SearchBar value={term} onChangeText={setTerm} placeholder="Search your favorites" />
+      {loading ? (
+        <ActivityIndicator color="#f59e0b" style={{ marginTop: 40 }} />
+      ) : videos.length === 0 ? (
+        <ScrollView contentContainerStyle={styles.emptyWrap}>
+          <View style={styles.emptyIcon}>
+            <FontAwesome name="video-camera" size={28} color="#f59e0b" />
           </View>
-        ) : null}
+          <Text style={styles.emptyTitle}>{t("videos.comingTitle")}</Text>
+          <Text style={styles.emptyText}>{t("videos.comingBody")}</Text>
+        </ScrollView>
+      ) : (
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          {featured ? (
+            <>
+              <Text style={styles.kicker}>{t("videos.featured")}</Text>
+              <VideoCard video={featured} wide onPress={() => setPlaying(featured)} />
+            </>
+          ) : null}
 
-        {/* LOADING STATE */}
-        {loading && !refreshing && (
-          <View style={styles.loaderBox}>
-            <ActivityIndicator size="small" color="#f59e0b" />
-          </View>
-        )}
-
-        {/* EMPTY STATE */}
-        {!loading && favorites.length === 0 && (
-          <View style={styles.emptyContainer}>
-            <View style={styles.emptyIconWrapper}>
-              <FontAwesome name="heart-o" size={32} color={tc("#3f3f46")} />
-            </View>
-            <Text style={styles.emptyTitle}>No Favorites Saved Yet</Text>
-            <Text style={styles.emptySubtext}>
-              Tap the heart icon on any recipe or dish creation to build your personal cookbook library.
-            </Text>
-          </View>
-        )}
-
-        {!loading && favorites.length > 0 && term.trim() && !favorites.some((f: any) => matchesRecipe({ ...f.item, ...f, title: f.title || f.recipeTitle || f.name || f.item?.title }, term)) ? (
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyTitle}>No matches</Text>
-            <Text style={styles.emptySubtext}>Nothing in your favorites matches “{term.trim()}”.</Text>
-          </View>
-        ) : null}
-
-        {/* FAVORITES GRID LIST */}
-        {!loading && favorites.length > 0 && (
-          <View style={styles.gridContainer}>
-            {favorites
-              .filter((f: any) =>
-                matchesRecipe({ ...f.item, ...f, title: f.title || f.recipeTitle || f.name || f.item?.title }, term)
-              )
-              .map((recipe: any, index: number) => {
-              const targetId = recipe.recipeId || recipe.id;
-              const itemKey = targetId ? `fav-${targetId}` : `fav-idx-${index}`;
-
-              // Dynamic property lookups for Firestore documents
-              const displayTitle =
-                recipe.title ||
-                recipe.recipeTitle ||
-                recipe.name ||
-                recipe.caption ||
-                recipe.item?.title ||
-                recipe.item?.recipeTitle ||
-                recipe.item?.name ||
-                "Specialty Dish";
-
-              const displayImage =
-                recipe.image ||
-                recipe.imageUrl ||
-                recipe.photoUrl ||
-                recipe.item?.image ||
-                recipe.item?.imageUrl;
-
-              return (
-                <Pressable
-                  key={itemKey}
-                  style={styles.card}
-                  onPress={() => handleViewRecipe(recipe)}
-                >
-                  <View style={styles.imageWrapper}>
-                    <RecipeImage uri={displayImage} style={StyleSheet.absoluteFillObject} iconSize={22} />
-
-                    {/* Remove Favorite Button */}
-                    <Pressable
-                      style={styles.favoriteBadge}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        handleRemoveFavorite(recipe);
-                      }}
-                    >
-                      <FontAwesome name="heart" size={14} color="#ef4444" />
-                    </Pressable>
-                  </View>
-
-                  <View style={styles.cardBody}>
-                    <Text style={styles.recipeTitle} numberOfLines={2}>
-                      {displayTitle}
-                    </Text>
-
-                    <View style={styles.cardFooter}>
-                      <Text style={styles.savedBadge}>Bookmarked</Text>
-                      <Pressable
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          handleViewRecipe(recipe);
-                        }}
-                      >
-                        <Text style={styles.linkText}>View Recipe →</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-      </ScrollView>
-
-      {/* FULL RECIPE DETAIL MODAL */}
-      <Modal visible={recipeModalVisible} animationType="slide" transparent={false}>
-        <SafeAreaView style={styles.recipeModalContainer}>
-          <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
-
-          {/* Modal Header Controls */}
-          <View style={styles.recipeModalHeader}>
-            <Pressable
-              style={styles.closeBtn}
-              onPress={() => setRecipeModalVisible(false)}
-            >
-              <FontAwesome name="chevron-left" size={16} color="#f59e0b" />
-              <Text style={styles.closeBtnText}>Back</Text>
-            </Pressable>
-
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              {selectedRecipe && (
-                <Pressable
-                  onPress={() => handleRemoveFavorite(selectedRecipe)}
-                  style={{ padding: 6, marginRight: 12 }}
-                >
-                  <FontAwesome name="heart" size={18} color="#ef4444" />
-                </Pressable>
-              )}
-
-              {selectedRecipe?.sourceUrl && (
-                <Pressable
-                  onPress={() => handleOpenExternalLink(selectedRecipe.sourceUrl)}
-                  style={styles.externalLinkBtn}
-                >
-                  <FontAwesome name="external-link" size={14} color={tc("#a1a1aa")} />
-                </Pressable>
-              )}
-            </View>
-          </View>
-
-          {selectedRecipe && (
-            <ScrollView
-              contentContainerStyle={{ paddingBottom: 40 }}
-              showsVerticalScrollIndicator={false}
-            >
-              {/* Cover Image & Title */}
-              {(selectedRecipe.image || selectedRecipe.imageUrl) && (
-                <Image
-                  source={{ uri: selectedRecipe.image || selectedRecipe.imageUrl }}
-                  style={styles.recipeModalImage}
-                />
-              )}
-
-              <View style={{ paddingHorizontal: 20, paddingTop: 16 }}>
-                <Text style={styles.recipeModalTitle}>
-                  {selectedRecipe.title ||
-                    selectedRecipe.recipeTitle ||
-                    selectedRecipe.name ||
-                    "Specialty Dish"}
-                </Text>
-
-                {/* Quick Metrics */}
-                <View style={styles.recipeMetaContainer}>
-                  {selectedRecipe.readyInMinutes ? (
-                    <View style={styles.recipeMetaChip}>
-                      <FontAwesome name="clock-o" size={12} color="#f59e0b" />
-                      <Text style={styles.recipeMetaText}>
-                        {selectedRecipe.readyInMinutes} Mins
-                      </Text>
-                    </View>
-                  ) : null}
-                  {selectedRecipe.servings ? (
-                    <View style={styles.recipeMetaChip}>
-                      <FontAwesome name="user" size={12} color="#f59e0b" />
-                      <Text style={styles.recipeMetaText}>
-                        {selectedRecipe.servings} Servings
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-
-                {/* Ingredients Section */}
-                {selectedRecipe.extendedIngredients &&
-                  selectedRecipe.extendedIngredients.length > 0 && (
-                    <View style={styles.recipeSection}>
-                      <View style={styles.titleRow}>
-                        <View style={styles.amberAccentBar} />
-                        <Text style={styles.sectionTitle}>Ingredients</Text>
-                      </View>
-                      {selectedRecipe.extendedIngredients.map((ing, idx) => (
-                        <View key={ing.id || idx} style={styles.ingredientRow}>
-                          <FontAwesome name="circle" size={6} color="#f59e0b" style={{ marginRight: 10 }} />
-                          <Text style={styles.ingredientText}>{ing.original}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-
-                {/* Preparation / Instructions Section */}
-                <View style={styles.recipeSection}>
-                  <View style={styles.titleRow}>
-                    <View style={styles.amberAccentBar} />
-                    <Text style={styles.sectionTitle}>Preparation Steps</Text>
-                  </View>
-
-                  {loadingDetails ? (
-                    <ActivityIndicator size="small" color="#f59e0b" style={{ marginVertical: 20 }} />
-                  ) : selectedRecipe?.analyzedInstructions &&
-                    selectedRecipe.analyzedInstructions.length > 0 &&
-                    selectedRecipe.analyzedInstructions[0].steps.length > 0 ? (
-                    selectedRecipe.analyzedInstructions[0].steps.map((step) => (
-                      <View key={step.number} style={styles.stepRow}>
-                        <View style={styles.stepNumberBadge}>
-                          <Text style={styles.stepNumberText}>{step.number}</Text>
-                        </View>
-                        <Text style={styles.stepText}>{step.step}</Text>
-                      </View>
-                    ))
-                  ) : selectedRecipe?.instructions ? (
-                    <Text style={styles.stepText}>
-                      {selectedRecipe.instructions.replace(/<[^>]*>?/gm, "")}
-                    </Text>
-                  ) : (
-                    <View>
-                      <Text style={styles.stepText}>
-                        Detailed step-by-step instructions are not directly available for this item.
-                      </Text>
-                      {selectedRecipe?.sourceUrl && (
-                        <Pressable
-                          style={{ marginTop: 10 }}
-                          onPress={() => handleOpenExternalLink(selectedRecipe.sourceUrl)}
-                        >
-                          <Text style={{ color: "#f59e0b", fontWeight: "600" }}>
-                            View full recipe source →
-                          </Text>
-                        </Pressable>
-                      )}
-                    </View>
-                  )}
-                </View>
+          {SERIES.map((series) => {
+            const list = videos.filter((v) => v.series === series.key && v.id !== featured?.id);
+            if (!list.length) return null;
+            return (
+              <View key={series.key} style={styles.section}>
+                <Text style={styles.sectionTitle}>{t(`videos.series.${series.key}`)}</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+                  {list.map((v) => (
+                    <VideoCard key={v.id} video={v} onPress={() => setPlaying(v)} />
+                  ))}
+                </ScrollView>
               </View>
-            </ScrollView>
-          )}
-        </SafeAreaView>
+            );
+          })}
+
+          <Pressable
+            style={styles.creatorCta}
+            onPress={() =>
+              Linking.openURL(
+                `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Feature my cooking videos on GASTRO")}&body=${encodeURIComponent(
+                  "Hi GASTRO team,\n\nMy channel: \nA video I'd like featured: \n\nThanks!"
+                )}`
+              ).catch(() => {})
+            }
+          >
+            <FontAwesome name="youtube-play" size={20} color="#f59e0b" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.ctaTitle}>{t("videos.creatorTitle")}</Text>
+              <Text style={styles.ctaSub}>{t("videos.creatorBody")}</Text>
+            </View>
+            <FontAwesome name="chevron-right" size={12} color={tc("#71717a")} />
+          </Pressable>
+        </ScrollView>
+      )}
+
+      {/* Player */}
+      <Modal visible={!!playing} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setPlaying(null)}>
+        {playing ? (
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Badge label={playing.label} />
+              <View style={{ flex: 1 }} />
+              <Pressable onPress={() => setPlaying(null)} hitSlop={10} accessibilityLabel="Close video">
+                <Text style={styles.done}>{t("common.done")}</Text>
+              </Pressable>
+            </View>
+            <View style={styles.playerWrap}>
+              <YoutubePlayer height={playerHeight} videoId={playing.youtubeId} play />
+            </View>
+            <Text style={styles.playerTitle}>{playing.title}</Text>
+            <Text style={styles.playerCreator}>{playing.creatorName}</Text>
+            {playing.label ? <Text style={styles.disclosure}>{t("videos.disclosure")}</Text> : null}
+            <View style={styles.actions}>
+              {playing.recipeId ? (
+                <Pressable
+                  style={styles.primaryBtn}
+                  onPress={() => {
+                    const id = playing.recipeId;
+                    setPlaying(null);
+                    router.push((/^\d+$/.test(id!) ? `/spoon/${id}` : `/recipe/${id}`) as any);
+                  }}
+                >
+                  <FontAwesome name="cutlery" size={14} color="#111318" />
+                  <Text style={styles.primaryText}>{t("videos.openRecipe")}</Text>
+                </Pressable>
+              ) : null}
+              {playing.channelUrl ? (
+                <Pressable style={styles.secondaryBtn} onPress={() => Linking.openURL(playing.channelUrl!).catch(() => {})}>
+                  <FontAwesome name="youtube-play" size={14} color="#f59e0b" />
+                  <Text style={styles.secondaryText}>{t("videos.channel")}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
       </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = themedStyles({
-  safeArea: {
-    flex: 1,
-    backgroundColor: "#0f1115",
-  },
-  container: {
-    flex: 1,
-    backgroundColor: "#0f1115",
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 40,
-  },
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 16,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderBottomWidth: 1,
-    borderBottomColor: "#181b20",
-  },
-  headerTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  amberAccentBar: {
-    width: 4,
-    height: 18,
-    backgroundColor: "#f59e0b",
-    borderRadius: 2,
-    marginRight: 10,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#f4f4f5",
-    letterSpacing: 0.3,
-  },
-  badgeCount: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#a1a1aa",
-    backgroundColor: "#181b20",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#27272a",
-  },
-  gridContainer: {
-    marginTop: 16,
-  },
-  card: {
-    width: "100%",
-    backgroundColor: "#181b20",
-    borderRadius: 16,
-    overflow: "hidden",
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: "#27272a",
-  },
-  imageWrapper: {
-    position: "relative",
-    width: "100%",
-    height: 160,
-    backgroundColor: "#27272a",
-  },
-  image: {
-    width: "100%",
-    height: "100%",
-  },
-  placeholderBanner: {
-    width: "100%",
-    height: "100%",
-    backgroundColor: "#181b20",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  iconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: "#0f1115",
-    borderWidth: 1,
-    borderColor: "#27272a",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  favoriteBadge: {
+  safeArea: { flex: 1, backgroundColor: "#0f1115" },
+  content: { paddingHorizontal: 20, paddingBottom: 48 },
+  kicker: { color: "#f59e0b", fontSize: 11, fontWeight: "900", letterSpacing: 1.2, marginBottom: 8 },
+  section: { marginTop: 24 },
+  sectionTitle: { color: "#f4f4f5", fontSize: 17, fontWeight: "900", marginBottom: 10 },
+  row: { gap: 12, paddingRight: 20 },
+  card: { width: 220 },
+  cardWide: { width: "100%" },
+  thumb: { width: 220, height: 124, borderRadius: 14, backgroundColor: "#27272a" },
+  thumbWide: { width: "100%", height: 200, borderRadius: 18 },
+  playDot: {
     position: "absolute",
-    top: 10,
-    right: 10,
-    backgroundColor: "rgba(15, 17, 21, 0.85)",
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    alignSelf: "center",
+    top: "50%",
+    marginTop: -20,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#fbbf24",
+    alignItems: "center",
     justifyContent: "center",
-    alignItems: "center",
-    borderWidth: 0.5,
-    borderColor: "#f59e0b",
   },
-  cardBody: {
-    padding: 14,
-  },
-  recipeTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#f4f4f5",
-    lineHeight: 20,
-    marginBottom: 10,
-  },
-  cardFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  savedBadge: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#f59e0b",
-    backgroundColor: "rgba(245, 158, 11, 0.12)",
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+  duration: {
+    position: "absolute",
+    right: 8,
+    bottom: 8,
+    backgroundColor: "rgba(0,0,0,0.75)",
     borderRadius: 6,
-    borderWidth: 0.5,
-    borderColor: "#f59e0b",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
   },
-  linkText: {
-    color: "#f59e0b",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  loaderBox: {
-    paddingVertical: 40,
+  durationText: { color: "#ffffff", fontSize: 11, fontWeight: "700" },
+  cardBody: { paddingTop: 8 },
+  cardTitle: { color: "#f4f4f5", fontSize: 14, fontWeight: "800" },
+  cardTitleWide: { fontSize: 17 },
+  cardMeta: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
+  creator: { color: "#a1a1aa", fontSize: 12, fontWeight: "600", flexShrink: 1 },
+  badge: { backgroundColor: "rgba(245, 158, 11, 0.15)", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  badgeText: { color: "#f59e0b", fontSize: 10, fontWeight: "900", letterSpacing: 0.5 },
+  creatorCta: {
+    flexDirection: "row",
     alignItems: "center",
+    gap: 12,
+    marginTop: 28,
+    padding: 16,
+    borderRadius: 18,
+    backgroundColor: "#181b20",
+    borderWidth: 1,
+    borderColor: "#27272a",
   },
-  emptyContainer: {
-    paddingVertical: 60,
-    paddingHorizontal: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  emptyIconWrapper: {
+  ctaTitle: { color: "#f4f4f5", fontSize: 14, fontWeight: "800" },
+  ctaSub: { color: "#a1a1aa", fontSize: 12, marginTop: 2 },
+  emptyWrap: { alignItems: "center", padding: 32, paddingTop: 60 },
+  emptyIcon: {
     width: 64,
     height: 64,
     borderRadius: 32,
     backgroundColor: "#181b20",
-    borderWidth: 1,
-    borderColor: "#27272a",
-    justifyContent: "center",
     alignItems: "center",
+    justifyContent: "center",
     marginBottom: 16,
   },
-  emptyTitle: {
-    color: "#f4f4f5",
-    fontSize: 16,
-    fontWeight: "700",
-    marginBottom: 6,
-  },
-  emptySubtext: {
-    color: "#71717a",
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 18,
-    maxWidth: 260,
-  },
-
-  // Recipe Detail Modal Styles
-  recipeModalContainer: {
+  emptyTitle: { color: "#f4f4f5", fontSize: 18, fontWeight: "900", textAlign: "center" },
+  emptyText: { color: "#a1a1aa", fontSize: 14, textAlign: "center", marginTop: 8, lineHeight: 20 },
+  sheet: { flex: 1, backgroundColor: "#0f1115", paddingHorizontal: 20 },
+  sheetHeader: { flexDirection: "row", alignItems: "center", paddingVertical: 16 },
+  done: { color: "#f59e0b", fontSize: 15, fontWeight: "800" },
+  playerWrap: { borderRadius: 16, overflow: "hidden", backgroundColor: "#000000" },
+  playerTitle: { color: "#f4f4f5", fontSize: 20, fontWeight: "900", marginTop: 16 },
+  playerCreator: { color: "#a1a1aa", fontSize: 14, fontWeight: "600", marginTop: 4 },
+  disclosure: { color: "#71717a", fontSize: 12, marginTop: 8 },
+  actions: { flexDirection: "row", gap: 10, marginTop: 20 },
+  primaryBtn: {
     flex: 1,
-    backgroundColor: "#0f1115",
-  },
-  recipeModalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "#27272a",
-  },
-  closeBtn: {
     flexDirection: "row",
     alignItems: "center",
-  },
-  closeBtnText: {
-    color: "#f59e0b",
-    fontSize: 14,
-    fontWeight: "600",
-    marginLeft: 6,
-  },
-  externalLinkBtn: {
-    padding: 6,
-  },
-  recipeModalImage: {
-    width: "100%",
-    height: 220,
-  },
-  recipeModalTitle: {
-    color: "#ffffff",
-    fontSize: 20,
-    fontWeight: "800",
-    marginBottom: 12,
-  },
-  recipeMetaContainer: {
-    flexDirection: "row",
-    marginBottom: 16,
-  },
-  recipeMetaChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#181b20",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    marginRight: 10,
-    borderWidth: 1,
-    borderColor: "#27272a",
-  },
-  recipeMetaText: {
-    color: "#ffffff",
-    fontSize: 12,
-    fontWeight: "600",
-    marginLeft: 6,
-  },
-  recipeSection: {
-    marginTop: 16,
-  },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  sectionTitle: {
-    color: "#ffffff",
-    fontSize: 15,
-    fontWeight: "700",
-    letterSpacing: 0.2,
-  },
-  ingredientRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginVertical: 4,
-  },
-  ingredientText: {
-    color: "#a1a1aa",
-    fontSize: 13,
-    flex: 1,
-  },
-  stepRow: {
-    flexDirection: "row",
-    marginVertical: 6,
-  },
-  stepNumberBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: "#f59e0b",
     justifyContent: "center",
-    alignItems: "center",
-    marginRight: 10,
-    marginTop: 2,
+    gap: 8,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "#fbbf24",
   },
-  stepNumberText: {
-    color: "#0f1115",
-    fontSize: 11,
-    fontWeight: "800",
-  },
-  stepText: {
-    color: "#a1a1aa",
-    fontSize: 13,
-    lineHeight: 18,
+  primaryText: { color: "#111318", fontSize: 15, fontWeight: "900" },
+  secondaryBtn: {
     flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "#f59e0b55",
   },
+  secondaryText: { color: "#f59e0b", fontSize: 15, fontWeight: "800" },
 });
