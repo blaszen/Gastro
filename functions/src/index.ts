@@ -166,13 +166,13 @@ const AI_DAILY_LIMIT = 15;
 const AI_USAGE_COLLECTION = "aiUsage"; // server-only (catch-all rule denies clients)
 
 // ---------------------------------------------------------------------------
-// App-wide AI spending cap. GASTRO's Google Cloud budget is $10/month, so AI
-// may spend at most ~30 cents a day across ALL users (about $9/month worst
-// case, leaving room for storage and the database). Costs are conservative
-// estimates in tenths of a cent. Once today's budget is used, AI features
+// App-wide AI spending cap. GASTRO's Google Cloud budget is $10/month and
+// Vertex AI has a $5/month hard cap, so AI may spend at most ~15 cents a day
+// across ALL users (about $4.50/month worst case) and never trips that cap
+// mid-month. Costs are conservative estimates in tenths of a cent. Once today's budget is used, AI features
 // pause until midnight UTC; nothing else in the app is affected.
-const DAILY_AI_BUDGET = 300; // tenths of a cent = $0.30/day
-export const AI_COST = { image: 40, text: 2, translateBatch: 3 } as const;
+const DAILY_AI_BUDGET = 150; // tenths of a cent = $0.15/day
+export const AI_COST = { image: 40, text: 3 } as const;
 
 /** Reserves `cost` from today's budget; false means "budget used up, skip". */
 async function spendAi(cost: number, what: string): Promise<boolean> {
@@ -957,7 +957,6 @@ export const translateRecipe = onCall({ maxInstances: 10, timeoutSeconds: 60 }, 
 const APP_LANGS = Object.keys(LANG_NAMES);
 
 async function translateBatch(lang: string, batch: string[]): Promise<string[] | null> {
-  if (!(await spendAi(AI_COST.translateBatch, "translations"))) return null;
   const project = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
   const url = `https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${GEMINI_MODEL}:generateContent`;
   const res = await fetch(url, {
@@ -987,7 +986,6 @@ async function translateBatch(lang: string, batch: string[]): Promise<string[] |
     }),
   }).catch(() => null);
   if (!res || !res.ok) {
-    if (res && (res.status === 403 || res.status === 429)) await refundAi(AI_COST.translateBatch);
     logger.warn("UI translation batch failed", { lang, status: res?.status });
     return null;
   }
