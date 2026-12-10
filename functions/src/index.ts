@@ -165,6 +165,52 @@ const GEMINI_MODEL = "gemini-3.5-flash";
 const AI_DAILY_LIMIT = 15;
 const AI_USAGE_COLLECTION = "aiUsage"; // server-only (catch-all rule denies clients)
 
+// ---------------------------------------------------------------------------
+// App-wide AI spending cap. GASTRO's Google Cloud budget is $10/month and
+// Vertex AI has a $5/month hard cap, so AI may spend at most ~15 cents a day
+// across ALL users (about $4.50/month worst case) and never trips that cap
+// mid-month. Costs are conservative estimates in tenths of a cent. Once today's budget is used, AI features
+// pause until midnight UTC; nothing else in the app is affected.
+const DAILY_AI_BUDGET = 150; // tenths of a cent = $0.15/day
+export const AI_COST = { image: 40, text: 3 } as const;
+
+/** Reserves `cost` from today's budget; false means "budget used up, skip". */
+async function spendAi(cost: number, what: string): Promise<boolean> {
+  const day = new Date().toISOString().slice(0, 10);
+  const ref = db.collection(AI_USAGE_COLLECTION).doc(`_global_${day}`);
+  const ok = await db.runTransaction(async (tx) => {
+    const spent = ((await tx.get(ref)).data()?.spent as number) || 0;
+    if (spent + cost > DAILY_AI_BUDGET) return false;
+    tx.set(ref, { day, spent: spent + cost, expiresAt: Timestamp.fromMillis(Date.now() + 7 * 86400000) }, { merge: true });
+    return true;
+  });
+  if (!ok) logger.warn("Daily AI budget reached", { what, day });
+  return ok;
+}
+
+/** Gives back a reservation when Google refused the call (refusals aren't billed). */
+async function refundAi(cost: number) {
+  const day = new Date().toISOString().slice(0, 10);
+  await db
+    .collection(AI_USAGE_COLLECTION)
+    .doc(`_global_${day}`)
+    .set({ spent: FieldValue.increment(-cost) }, { merge: true })
+    .catch(() => {});
+}
+
+/** Peek without reserving, so background jobs can skip quietly. */
+async function aiBudgetLeft(cost: number) {
+  const day = new Date().toISOString().slice(0, 10);
+  const snap = await db.collection(AI_USAGE_COLLECTION).doc(`_global_${day}`).get();
+  return ((snap.data()?.spent as number) || 0) + cost <= DAILY_AI_BUDGET;
+}
+
+async function spendAiOrThrow(cost: number, what: string) {
+  if (!(await spendAi(cost, what))) {
+    throw new HttpsError("resource-exhausted", "GASTRO's AI kitchen is resting for today. Please try again tomorrow.");
+  }
+}
+
 async function accessToken() {
   const res = await fetch(
     "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
@@ -221,6 +267,7 @@ export const generateRecipe = onCall({ maxInstances: 10, timeoutSeconds: 60 }, a
     throw new HttpsError("resource-exhausted", `You've used all ${AI_DAILY_LIMIT} AI recipes for today. Try again tomorrow.`);
   }
 
+  await spendAiOrThrow(AI_COST.text, "generateRecipe");
   const project = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
   const url = `https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${GEMINI_MODEL}:generateContent`;
 
@@ -300,9 +347,11 @@ function photoPrompt(title: string, description = "", ingredients: string[] = []
 }
 
 async function generateFoodImage(prompt: string): Promise<{ data: Buffer; mimeType: string }> {
+  if (!(await spendAi(AI_COST.image, "image"))) throw new Error("daily AI budget reached");
   const project = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
   const token = await accessToken();
   let lastError = "";
+  let billed = false;
   for (const model of IMAGE_MODELS) {
     const url = `https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${model}:generateContent`;
     const res = await fetch(url, {
@@ -318,6 +367,7 @@ async function generateFoodImage(prompt: string): Promise<{ data: Buffer; mimeTy
       logger.warn("Image model failed", { lastError });
       continue;
     }
+    billed = true;
     const body: any = await res.json();
     const part = (body?.candidates?.[0]?.content?.parts || []).find((p: any) => p.inlineData?.data);
     if (part) {
@@ -326,6 +376,7 @@ async function generateFoodImage(prompt: string): Promise<{ data: Buffer; mimeTy
     lastError = `${model}: no image in response (${body?.candidates?.[0]?.finishReason || "unknown"})`;
     logger.warn("Image model returned no image", { lastError });
   }
+  if (!billed) await refundAi(AI_COST.image);
   throw new Error(lastError || "No image model available");
 }
 
@@ -352,6 +403,8 @@ const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 /** Claims a recipe (so two workers don't both pay for an image), then adds a photo. */
 async function addPhotoToRecipe(recipeId: string) {
   const ref = db.collection("recipes").doc(recipeId);
+  // Out of AI budget today: try again later without using up an attempt.
+  if (!(await aiBudgetLeft(AI_COST.image))) return false;
   const claimed = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const r = snap.data();
@@ -455,6 +508,9 @@ export const generateRecipePhoto = onCall(
       return { imageUrl, remaining: PHOTO_DAILY_LIMIT - used - 1 };
     } catch (err) {
       logger.error("Photo preview failed", { err: String(err) });
+      if (String(err).includes("daily AI budget")) {
+        throw new HttpsError("resource-exhausted", "GASTRO's AI kitchen is resting for today. Please try again tomorrow.");
+      }
       throw new HttpsError("internal", "Couldn't create a photo right now. We'll add one when you save.");
     }
   }
@@ -852,6 +908,7 @@ export const translateRecipe = onCall({ maxInstances: 10, timeoutSeconds: 60 }, 
     throw new HttpsError("resource-exhausted", "You've reached today's translation limit. Try again tomorrow.");
   }
 
+  await spendAiOrThrow(AI_COST.text, "translateRecipe");
   const project = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
   const url = `https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${GEMINI_MODEL}:generateContent`;
   const res = await fetch(url, {
