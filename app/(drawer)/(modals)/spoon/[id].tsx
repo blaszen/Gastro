@@ -20,11 +20,13 @@ import { addItemsToList } from "../../../../lib/grocery";
 import ScreenHeader from "../../../../components/ScreenHeader";
 import RecipeImage from "../../../../components/RecipeImage";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../../../lib/theme";
+import { tr, useLang } from "../../../../lib/i18n";
 
 const stripHtml = (html?: string) =>
   (html || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
 
 export default function WebRecipeScreen() {
+  useLang();
   useThemeMode();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -58,7 +60,7 @@ export default function WebRecipeScreen() {
         isFav
       );
     } catch {
-      Alert.alert("Error", "Couldn't update your favorites.");
+      Alert.alert(tr("Error"), tr("Couldn't update your favorites."));
     }
   };
 
@@ -67,12 +69,12 @@ export default function WebRecipeScreen() {
     setAdding(true);
     try {
       const count = await addItemsToList(uid, ingredients, { list: "grocery", recipeTitle: recipe?.title });
-      Alert.alert("Added to grocery list", `${count} ingredient${count === 1 ? "" : "s"} added.`, [
-        { text: "OK", style: "cancel" },
-        { text: "View List", onPress: () => router.push("/grocery" as any) },
+      Alert.alert(tr("Added to grocery list"), `${count} ingredient${count === 1 ? "" : "s"} added.`, [
+        { text: tr("OK"), style: "cancel" },
+        { text: tr("View List"), onPress: () => router.push("/grocery" as any) },
       ]);
     } catch {
-      Alert.alert("Error", "Couldn't add ingredients to your list.");
+      Alert.alert(tr("Error"), tr("Couldn't add ingredients to your list."));
     } finally {
       setAdding(false);
     }
@@ -81,21 +83,21 @@ export default function WebRecipeScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
-      <ScreenHeader title="Recipe" subtitle={recipe?.sourceName ? `from ${recipe.sourceName}` : undefined} />
+      <ScreenHeader title={tr("Recipe")} subtitle={recipe?.sourceName ? `from ${recipe.sourceName}` : undefined} />
 
       {loading ? (
         <ActivityIndicator color="#f59e0b" style={{ marginTop: 40 }} />
       ) : !recipe ? (
         <View style={styles.empty}>
           <FontAwesome name="exclamation-circle" size={28} color={tc("#71717a")} />
-          <Text style={styles.emptyTitle}>Recipe unavailable</Text>
-          <Text style={styles.emptyText}>We couldn't load this recipe right now. Please try again later.</Text>
+          <Text style={styles.emptyTitle}>{tr("Recipe unavailable")}</Text>
+          <Text style={styles.emptyText}>{tr("We couldn't load this recipe right now. Please try again later.")}</Text>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <View>
             <RecipeImage uri={recipe.image} title={recipe.title} style={styles.hero} />
-            <Pressable style={styles.heart} onPress={toggleFav} hitSlop={8} accessibilityLabel="Favorite">
+            <Pressable style={styles.heart} onPress={toggleFav} hitSlop={8} accessibilityLabel={tr("Favorite")}>
               <FontAwesome name={isFav ? "heart" : "heart-o"} size={18} color={isFav ? "#ef4444" : "#ffffff"} />
             </Pressable>
           </View>
@@ -118,12 +120,12 @@ export default function WebRecipeScreen() {
             {recipe.vegetarian ? (
               <View style={styles.metaChip}>
                 <FontAwesome name="leaf" size={12} color="#22c55e" />
-                <Text style={styles.metaText}>Vegetarian</Text>
+                <Text style={styles.metaText}>{tr("Vegetarian")}</Text>
               </View>
             ) : null}
             {recipe.glutenFree ? (
               <View style={styles.metaChip}>
-                <Text style={styles.metaText}>Gluten-free</Text>
+                <Text style={styles.metaText}>{tr("Gluten-free")}</Text>
               </View>
             ) : null}
           </View>
@@ -147,7 +149,7 @@ export default function WebRecipeScreen() {
             ) : (
               <>
                 <FontAwesome name="shopping-basket" size={14} color={tc("#0f1115")} />
-                <Text style={styles.primaryText}>Add to Grocery List</Text>
+                <Text style={styles.primaryText}>{tr("Add to Grocery List")}</Text>
               </>
             )}
           </Pressable>
@@ -155,12 +157,12 @@ export default function WebRecipeScreen() {
           {/* Ingredients */}
           <View style={styles.sectionHeader}>
             <View style={styles.accentBar} />
-            <Text style={styles.sectionTitle}>Ingredients</Text>
+            <Text style={styles.sectionTitle}>{tr("Ingredients")}</Text>
             <Text style={styles.count}>{ingredients.length}</Text>
           </View>
           <View style={styles.card}>
             {ingredients.length === 0 ? (
-              <Text style={styles.muted}>No ingredients listed.</Text>
+              <Text style={styles.muted}>{tr("No ingredients listed.")}</Text>
             ) : (
               ingredients.map((ing, i) => (
                 <View key={i} style={[styles.ingRow, i === ingredients.length - 1 && styles.noBorder]}>
@@ -174,7 +176,7 @@ export default function WebRecipeScreen() {
           {/* Steps */}
           <View style={styles.sectionHeader}>
             <View style={styles.accentBar} />
-            <Text style={styles.sectionTitle}>Method</Text>
+            <Text style={styles.sectionTitle}>{tr("Method")}</Text>
           </View>
           {steps.length > 0 ? (
             steps.map((s) => (
@@ -190,7 +192,7 @@ export default function WebRecipeScreen() {
               <Text style={styles.stepText}>{stripHtml(recipe.instructions)}</Text>
             </View>
           ) : (
-            <Text style={styles.muted}>Step-by-step instructions are on the original page.</Text>
+            <Text style={styles.muted}>{tr("Step-by-step instructions are on the original page.")}</Text>
           )}
 
           {recipe.sourceUrl ? (
@@ -199,7 +201,7 @@ export default function WebRecipeScreen() {
               onPress={() => Linking.openURL(recipe.sourceUrl).catch(() => {})}
             >
               <FontAwesome name="external-link" size={13} color="#f59e0b" />
-              <Text style={styles.link}>View original recipe</Text>
+              <Text style={styles.link}>{tr("View original recipe")}</Text>
             </Pressable>
           ) : null}
         </ScrollView>

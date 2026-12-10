@@ -4,6 +4,7 @@ import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { auth } from "../lib/firebase";
 import { themedStyles, tc, useThemeMode } from "../lib/theme";
+import { tr, useLang } from "../lib/i18n";
 
 type Action = {
   icon: React.ComponentProps<typeof FontAwesome>["name"];
@@ -35,7 +36,7 @@ export default function TabHeader({ title, subtitle, action }: Props) {
         onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
         style={styles.avatarRing}
         accessibilityRole="button"
-        accessibilityLabel="Open menu"
+        accessibilityLabel={tr("Open menu")}
         hitSlop={6}
       >
         {user?.photoURL?.startsWith("http") ? (

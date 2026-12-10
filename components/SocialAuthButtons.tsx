@@ -10,7 +10,7 @@ import {
   signInWithGoogle,
   socialErrorMessage,
 } from "../lib/socialAuth";
-import { useT } from "../lib/i18n";
+import { useT, tr, useLang } from "../lib/i18n";
 
 const SITE = "https://gastro-b11b1.web.app";
 
@@ -74,14 +74,14 @@ export function SocialAuthButtons({
           onPress={() => run("google")}
           disabled={!!busy}
           accessibilityRole="button"
-          accessibilityLabel="Continue with Google"
+          accessibilityLabel={tr("Continue with Google")}
         >
           {busy === "google" ? (
             <ActivityIndicator color="#1f1f1f" />
           ) : (
             <>
               <FontAwesome name="google" size={18} color="#1f1f1f" />
-              <Text style={styles.googleText}>Continue with Google</Text>
+              <Text style={styles.googleText}>{tr("Continue with Google")}</Text>
             </>
           )}
         </TouchableOpacity>

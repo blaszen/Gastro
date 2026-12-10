@@ -37,6 +37,7 @@ import ScreenHeader from "../../components/ScreenHeader";
 import { uploadImageAsync, isRemoteUrl } from "../../lib/uploadImage";
 import RecipeImage from "../../components/RecipeImage";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
+import { tr, useLang } from "../../lib/i18n";
 
 interface FriendUser {
   uid: string;
@@ -54,6 +55,7 @@ interface FriendRequest {
 }
 
 export default function ProfileModal() {
+  useLang();
   useThemeMode();
   const router = useRouter();
   const auth = getAuth();
@@ -126,18 +128,18 @@ export default function ProfileModal() {
     if (!currentUser) return;
     const name = draft.displayName.trim();
     if (!name) {
-      Alert.alert("Name required", "Please enter a display name.");
+      Alert.alert(tr("Name required"), tr("Please enter a display name."));
       return;
     }
     const fields = [draft.headline, draft.bio, draft.cuisines, draft.location];
     if (fields.some((f) => !isClean(f))) {
-      Alert.alert("Keep it kitchen-friendly", KITCHEN_FRIENDLY_MESSAGE);
+      Alert.alert(tr("Keep it kitchen-friendly"), KITCHEN_FRIENDLY_MESSAGE);
       return;
     }
     if (name !== currentUser.displayName) {
       const problem = nameProblem(name);
       if (problem) {
-        Alert.alert("Try another name", problem);
+        Alert.alert(tr("Try another name"), problem);
         return;
       }
     }
@@ -148,7 +150,7 @@ export default function ProfileModal() {
         try {
           await claimName(name);
         } catch (e: any) {
-          Alert.alert("Couldn't change your name", e?.message || "Please try again.");
+          Alert.alert(tr("Couldn't change your name"), e?.message || "Please try again.");
           return;
         }
       }
@@ -167,7 +169,7 @@ export default function ProfileModal() {
       setEditVisible(false);
     } catch (err) {
       console.error("Profile save failed:", err);
-      Alert.alert("Error", "Couldn't save your profile. Please try again.");
+      Alert.alert(tr("Error"), tr("Couldn't save your profile. Please try again."));
     } finally {
       setSavingProfile(false);
     }
@@ -221,9 +223,7 @@ export default function ProfileModal() {
       await ImagePicker.requestMediaLibraryPermissionsAsync();
 
     if (!permissionResult.granted) {
-      Alert.alert(
-        "Permission Denied",
-        "Permission to access camera roll is required to update your profile photo."
+      Alert.alert(tr("Permission Denied"), tr("Permission to access camera roll is required to update your profile photo.")
       );
       return;
     }
@@ -268,11 +268,10 @@ export default function ProfileModal() {
 
       // 4. Update Local UI State
       setPhotoURL(downloadUrl);
-      Alert.alert("Success", "Profile picture updated successfully!");
+      Alert.alert(tr("Success"), tr("Profile picture updated successfully!"));
     } catch (err) {
       console.error("Error updating profile picture:", err);
-      Alert.alert(
-        "Error",
+      Alert.alert(tr("Error"),
         (err as any)?.message?.includes("too large")
           ? (err as any).message
           : "Failed to update profile picture. Please try again."
@@ -314,12 +313,12 @@ export default function ProfileModal() {
   // Search user by email
   const handleSearchUser = async () => {
     if (!searchEmail.trim()) {
-      Alert.alert("Error", "Please enter an email address.");
+      Alert.alert(tr("Error"), tr("Please enter an email address."));
       return;
     }
 
     if (searchEmail.trim().toLowerCase() === currentUser?.email?.toLowerCase()) {
-      Alert.alert("Notice", "You cannot send a friend request to yourself.");
+      Alert.alert(tr("Notice"), tr("You cannot send a friend request to yourself."));
       return;
     }
 
@@ -335,7 +334,7 @@ export default function ProfileModal() {
       const querySnapshot = await getDocs(q);
 
       if (querySnapshot.empty) {
-        Alert.alert("Not Found", "No chef found with that email address.");
+        Alert.alert(tr("Not Found"), tr("No chef found with that email address."));
       } else {
         const userDoc = querySnapshot.docs[0];
         setFoundUser({
@@ -345,8 +344,7 @@ export default function ProfileModal() {
       }
     } catch (err) {
       console.error("Error searching user:", err);
-      Alert.alert(
-        "Error",
+      Alert.alert(tr("Error"),
         `Failed to search: ${err instanceof Error ? err.message : err}`
       );
     } finally {
@@ -361,13 +359,13 @@ export default function ProfileModal() {
     try {
       await sendFriendRequest(currentUser, foundUser);
 
-      Alert.alert("Success", `Friend request sent to ${foundUser.email}`);
+      Alert.alert(tr("Success"), `Friend request sent to ${foundUser.email}`);
       setIsSearchVisible(false);
       setSearchEmail("");
       setFoundUser(null);
     } catch (err) {
       console.error("Error sending request:", err);
-      Alert.alert("Error", "Could not send friend request.");
+      Alert.alert(tr("Error"), tr("Could not send friend request."));
     }
   };
 
@@ -393,10 +391,10 @@ export default function ProfileModal() {
       const reqRef = doc(db, "users", currentUser.uid, "friendRequests", request.id);
       await deleteDoc(reqRef);
 
-      Alert.alert("Connected!", "You are now connected with this chef.");
+      Alert.alert(tr("Connected!"), tr("You are now connected with this chef."));
     } catch (err) {
       console.error("Error accepting request:", err);
-      Alert.alert("Error", "Failed to accept friend request.");
+      Alert.alert(tr("Error"), tr("Failed to accept friend request."));
     }
   };
 
@@ -414,7 +412,7 @@ export default function ProfileModal() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
-      <ScreenHeader title="My Profile" />
+      <ScreenHeader title={tr("My Profile")} />
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
 
         {/* Profile Header */}
@@ -455,11 +453,11 @@ export default function ProfileModal() {
         <View style={styles.actionsRow}>
           <Pressable style={[styles.findChefBtn, { flex: 1 }]} onPress={() => setIsSearchVisible(true)}>
             <FontAwesome name="user-plus" size={16} color={tc("#0f1115")} />
-            <Text style={styles.findChefBtnText}>Friend a Chef</Text>
+            <Text style={styles.findChefBtnText}>{tr("Friend a Chef")}</Text>
           </Pressable>
           <Pressable style={styles.editProfileBtn} onPress={openEditProfile}>
             <FontAwesome name="pencil" size={14} color={tc("#f4f4f5")} />
-            <Text style={styles.editProfileText}>Edit</Text>
+            <Text style={styles.editProfileText}>{tr("Edit")}</Text>
           </Pressable>
         </View>
 
@@ -467,22 +465,22 @@ export default function ProfileModal() {
         <View style={styles.statsRow}>
           <Pressable style={styles.statBox} onPress={() => router.push("/recipes" as any)}>
             <Text style={styles.statNum}>{myRecipes.length}</Text>
-            <Text style={styles.statLabel}>Recipes</Text>
+            <Text style={styles.statLabel}>{tr("Recipes")}</Text>
           </Pressable>
           <View style={styles.statDivider} />
           <View style={styles.statBox}>
             <Text style={styles.statNum}>{publicCount}</Text>
-            <Text style={styles.statLabel}>Shared</Text>
+            <Text style={styles.statLabel}>{tr("Shared")}</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statBox}>
             <Text style={styles.statNum}>{friends.length}</Text>
-            <Text style={styles.statLabel}>Friends</Text>
+            <Text style={styles.statLabel}>{tr("Friends")}</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statBox}>
             <Text style={styles.statNum}>{favoritesCount}</Text>
-            <Text style={styles.statLabel}>Favorites</Text>
+            <Text style={styles.statLabel}>{tr("Favorites")}</Text>
           </View>
         </View>
 
@@ -491,7 +489,7 @@ export default function ProfileModal() {
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <View style={styles.amberAccentBar} />
-              <Text style={styles.sectionTitle}>Friend Requests</Text>
+              <Text style={styles.sectionTitle}>{tr("Friend Requests")}</Text>
             </View>
             {friendRequests.map((req) => (
               <View key={req.id} style={styles.requestCard}>
@@ -532,7 +530,7 @@ export default function ProfileModal() {
           ) : friends.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>
-                No friends added yet. Tap "Friend a Chef" above to connect with peers!
+                {tr("No friends added yet. Tap \"Friend a Chef\" above to connect with peers!")}
               </Text>
             </View>
           ) : (
@@ -558,12 +556,12 @@ export default function ProfileModal() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <View style={styles.amberAccentBar} />
-            <Text style={styles.sectionTitle}>Recent Recipes</Text>
+            <Text style={styles.sectionTitle}>{tr("Recent Recipes")}</Text>
           </View>
           {myRecipes.length === 0 ? (
             <Pressable style={styles.emptyCard} onPress={() => router.push("/(drawer)/(tabs)/three" as any)}>
               <Text style={styles.emptyText}>
-                You haven't created a recipe yet. Tap here to make your first one!
+                {tr("You haven't created a recipe yet. Tap here to make your first one!")}
               </Text>
             </Pressable>
           ) : (
@@ -592,7 +590,7 @@ export default function ProfileModal() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <View style={styles.amberAccentBar} />
-            <Text style={styles.sectionTitle}>About</Text>
+            <Text style={styles.sectionTitle}>{tr("About")}</Text>
           </View>
 
           <View style={styles.infoCard}>
@@ -633,21 +631,21 @@ export default function ProfileModal() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContainer}>
             <View style={styles.modalHeader}>
-              <Pressable onPress={() => setIsSearchVisible(false)} hitSlop={10} accessibilityLabel="Close">
+              <Pressable onPress={() => setIsSearchVisible(false)} hitSlop={10} accessibilityLabel={tr("Close")}>
                 <FontAwesome name="times" size={18} color={tc("#a1a1aa")} />
               </Pressable>
-              <Text style={styles.modalTitle}>Find a Chef</Text>
+              <Text style={styles.modalTitle}>{tr("Find a Chef")}</Text>
             </View>
 
             <Text style={styles.modalSubtitle}>
-              Search for culinary colleagues by their account email address.
+              {tr("Search for culinary colleagues by their account email address.")}
             </Text>
 
             <View style={styles.searchInputWrapper}>
               <FontAwesome name="search" size={14} color="#71717a" style={{ marginRight: 8 }} />
               <TextInput
                 style={styles.searchInput}
-                placeholder="Enter chef's email address..."
+                placeholder={tr("Enter chef's email address...")}
                 placeholderTextColor="#71717a"
                 value={searchEmail}
                 onChangeText={setSearchEmail}
@@ -664,7 +662,7 @@ export default function ProfileModal() {
               {searchLoading ? (
                 <ActivityIndicator size="small" color={tc("#0f1115")} />
               ) : (
-                <Text style={styles.searchSubmitBtnText}>Search User</Text>
+                <Text style={styles.searchSubmitBtnText}>{tr("Search User")}</Text>
               )}
             </Pressable>
 
@@ -680,7 +678,7 @@ export default function ProfileModal() {
                   <Text style={styles.foundUserEmail}>{foundUser.email}</Text>
                 </View>
                 <Pressable style={styles.addFriendBtn} onPress={handleSendRequest}>
-                  <Text style={styles.addFriendBtnText}>Send Request</Text>
+                  <Text style={styles.addFriendBtnText}>{tr("Send Request")}</Text>
                 </Pressable>
               </View>
             )}
@@ -693,10 +691,10 @@ export default function ProfileModal() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContainer}>
             <View style={styles.modalHeader}>
-              <Pressable onPress={() => setEditVisible(false)} hitSlop={10} accessibilityLabel="Close">
+              <Pressable onPress={() => setEditVisible(false)} hitSlop={10} accessibilityLabel={tr("Close")}>
                 <FontAwesome name="times" size={18} color={tc("#a1a1aa")} />
               </Pressable>
-              <Text style={styles.modalTitle}>Edit Profile</Text>
+              <Text style={styles.modalTitle}>{tr("Edit Profile")}</Text>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 420 }}>
               {([
@@ -729,7 +727,7 @@ export default function ProfileModal() {
               {savingProfile ? (
                 <ActivityIndicator size="small" color={tc("#0f1115")} />
               ) : (
-                <Text style={styles.searchSubmitBtnText}>Save Profile</Text>
+                <Text style={styles.searchSubmitBtnText}>{tr("Save Profile")}</Text>
               )}
             </Pressable>
           </View>

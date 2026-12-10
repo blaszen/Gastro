@@ -24,6 +24,7 @@ import ScreenHeader from "../../components/ScreenHeader";
 import SearchBar, { matchesRecipe } from "../../components/SearchBar";
 import RecipeImage from "../../components/RecipeImage";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
+import { tr, useLang } from "../../lib/i18n";
 
 interface ExtendedIngredient {
   id: number;
@@ -58,6 +59,7 @@ interface Recipe {
 }
 
 export default function FavoritesScreen() {
+  useLang();
   useThemeMode();
   const router = useRouter();
   const [favorites, setFavorites] = useState<Recipe[]>([]);
@@ -78,7 +80,7 @@ export default function FavoritesScreen() {
       setFavorites(favRecipes || []);
     } catch (err) {
       console.error("Error loading favorites:", err);
-      Alert.alert("Error", "Could not load saved favorites.");
+      Alert.alert(tr("Error"), tr("Could not load saved favorites."));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -118,7 +120,7 @@ export default function FavoritesScreen() {
     } catch (err) {
       console.error("Error removing favorite from Firestore:", err);
       setFavorites((prev) => [...prev, recipe]);
-      Alert.alert("Error", "Failed to remove favorite. Please try again.");
+      Alert.alert(tr("Error"), tr("Failed to remove favorite. Please try again."));
     }
   };
 
@@ -131,14 +133,14 @@ export default function FavoritesScreen() {
 
   const handleOpenExternalLink = async (url?: string | null) => {
     if (!url) {
-      Alert.alert("Notice", "External source link not available.");
+      Alert.alert(tr("Notice"), tr("External source link not available."));
       return;
     }
     try {
       await Linking.openURL(url);
     } catch (error) {
       console.error("Failed opening link:", error);
-      Alert.alert("Error", "Could not open external link.");
+      Alert.alert(tr("Error"), tr("Could not open external link."));
     }
   };
 
@@ -146,7 +148,7 @@ export default function FavoritesScreen() {
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
 
-      <ScreenHeader title="Favorites" subtitle="Recipes you've saved" />
+      <ScreenHeader title={tr("Favorites")} subtitle={tr("Recipes you've saved")} />
 
       <ScrollView
         style={styles.container}
@@ -165,7 +167,7 @@ export default function FavoritesScreen() {
       >
         {favorites.length > 0 ? (
           <View style={{ marginBottom: 16 }}>
-            <SearchBar value={term} onChangeText={setTerm} placeholder="Search your favorites" />
+            <SearchBar value={term} onChangeText={setTerm} placeholder={tr("Search your favorites")} />
           </View>
         ) : null}
 
@@ -182,16 +184,16 @@ export default function FavoritesScreen() {
             <View style={styles.emptyIconWrapper}>
               <FontAwesome name="heart-o" size={32} color={tc("#3f3f46")} />
             </View>
-            <Text style={styles.emptyTitle}>No Favorites Saved Yet</Text>
+            <Text style={styles.emptyTitle}>{tr("No Favorites Saved Yet")}</Text>
             <Text style={styles.emptySubtext}>
-              Tap the heart icon on any recipe or dish creation to build your personal cookbook library.
+              {tr("Tap the heart icon on any recipe or dish creation to build your personal cookbook library.")}
             </Text>
           </View>
         )}
 
         {!loading && favorites.length > 0 && term.trim() && !favorites.some((f: any) => matchesRecipe({ ...f.item, ...f, title: f.title || f.recipeTitle || f.name || f.item?.title }, term)) ? (
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyTitle}>No matches</Text>
+            <Text style={styles.emptyTitle}>{tr("No matches")}</Text>
             <Text style={styles.emptySubtext}>Nothing in your favorites matches “{term.trim()}”.</Text>
           </View>
         ) : null}
@@ -252,14 +254,14 @@ export default function FavoritesScreen() {
                     </Text>
 
                     <View style={styles.cardFooter}>
-                      <Text style={styles.savedBadge}>Bookmarked</Text>
+                      <Text style={styles.savedBadge}>{tr("Bookmarked")}</Text>
                       <Pressable
                         onPress={(e) => {
                           e.stopPropagation();
                           handleViewRecipe(recipe);
                         }}
                       >
-                        <Text style={styles.linkText}>View Recipe →</Text>
+                        <Text style={styles.linkText}>{tr("View Recipe →")}</Text>
                       </Pressable>
                     </View>
                   </View>
@@ -282,7 +284,7 @@ export default function FavoritesScreen() {
               onPress={() => setRecipeModalVisible(false)}
             >
               <FontAwesome name="chevron-left" size={16} color="#f59e0b" />
-              <Text style={styles.closeBtnText}>Back</Text>
+              <Text style={styles.closeBtnText}>{tr("Back")}</Text>
             </Pressable>
 
             <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -353,7 +355,7 @@ export default function FavoritesScreen() {
                     <View style={styles.recipeSection}>
                       <View style={styles.titleRow}>
                         <View style={styles.amberAccentBar} />
-                        <Text style={styles.sectionTitle}>Ingredients</Text>
+                        <Text style={styles.sectionTitle}>{tr("Ingredients")}</Text>
                       </View>
                       {selectedRecipe.extendedIngredients.map((ing, idx) => (
                         <View key={ing.id || idx} style={styles.ingredientRow}>
@@ -368,7 +370,7 @@ export default function FavoritesScreen() {
                 <View style={styles.recipeSection}>
                   <View style={styles.titleRow}>
                     <View style={styles.amberAccentBar} />
-                    <Text style={styles.sectionTitle}>Preparation Steps</Text>
+                    <Text style={styles.sectionTitle}>{tr("Preparation Steps")}</Text>
                   </View>
 
                   {loadingDetails ? (
@@ -391,7 +393,7 @@ export default function FavoritesScreen() {
                   ) : (
                     <View>
                       <Text style={styles.stepText}>
-                        Detailed step-by-step instructions are not directly available for this item.
+                        {tr("Detailed step-by-step instructions are not directly available for this item.")}
                       </Text>
                       {selectedRecipe?.sourceUrl && (
                         <Pressable
@@ -399,7 +401,7 @@ export default function FavoritesScreen() {
                           onPress={() => handleOpenExternalLink(selectedRecipe.sourceUrl)}
                         >
                           <Text style={{ color: "#f59e0b", fontWeight: "600" }}>
-                            View full recipe source →
+                            {tr("View full recipe source →")}
                           </Text>
                         </Pressable>
                       )}

@@ -32,6 +32,7 @@ import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../../lib/the
 import { LEVELS, Level } from "../../../lib/curriculum";
 import { useLessonProgress } from "../../../lib/progress";
 import { CATEGORIES } from "../../../lib/partners";
+import { tr, useLang } from "../../../lib/i18n";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -87,6 +88,7 @@ interface Service {
 
 
 export default function TabOneScreen() {
+  useLang();
   useThemeMode();
   // FAVORITES STATE
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -127,7 +129,7 @@ export default function TabOneScreen() {
           ? [...prev, recipeIdStr]
           : prev.filter((id) => id !== recipeIdStr)
       );
-      Alert.alert("Error", "Could not update favorites. Please try again.");
+      Alert.alert(tr("Error"), tr("Could not update favorites. Please try again."));
     }
   };
 
@@ -194,14 +196,14 @@ export default function TabOneScreen() {
 
   const handleOpenLink = async (url?: string) => {
     if (!url) {
-      Alert.alert("Notice", "Source URL not available for this item.");
+      Alert.alert(tr("Notice"), tr("Source URL not available for this item."));
       return;
     }
     try {
       await Linking.openURL(url);
     } catch (error) {
       console.error("Failed opening link:", error);
-      Alert.alert("Error", "Could not open link.");
+      Alert.alert(tr("Error"), tr("Could not open link."));
     }
   };
 
@@ -301,13 +303,13 @@ export default function TabOneScreen() {
 
         <View style={styles.cardContent}>
           <Text style={styles.cardTitle} numberOfLines={1}>
-            {item.title}
+            {tr(item.title)}
           </Text>
           <View style={styles.metaRow}>
             <FontAwesome name="star" size={12} color="#f59e0b" />
             <Text style={styles.ratingText}>{item.rating || "4.8"}</Text>
             <Text style={styles.dot}>•</Text>
-            <Text style={styles.metaText}>Featured</Text>
+            <Text style={styles.metaText}>{tr("Featured")}</Text>
           </View>
         </View>
       </TouchableOpacity>
@@ -330,7 +332,7 @@ export default function TabOneScreen() {
         </View>
         <View style={styles.cardContent}>
           <Text style={styles.cardTitle} numberOfLines={1}>
-            {item.title}
+            {tr(item.title)}
           </Text>
           <Text style={styles.subText}>
             {levelDone ? `${levelDone}/${item.lessons.length} lessons done` : `${item.lessons.length} lessons`}
@@ -358,11 +360,11 @@ export default function TabOneScreen() {
       </View>
 
       <View style={styles.serviceContent}>
-        <Text style={styles.serviceTitle}>{item.title}</Text>
-        <Text style={styles.serviceSubtitle}>{item.subtitle}</Text>
+        <Text style={styles.serviceTitle}>{tr(item.title)}</Text>
+        <Text style={styles.serviceSubtitle}>{tr(item.subtitle)}</Text>
 
         <View style={styles.serviceCta}>
-          <Text style={styles.serviceCtaText}>See local partners</Text>
+          <Text style={styles.serviceCtaText}>{tr("See local partners")}</Text>
           <FontAwesome name="arrow-right" size={10} color="#f59e0b" />
         </View>
       </View>
@@ -400,7 +402,7 @@ export default function TabOneScreen() {
                 onPress={() => setRecipeModalVisible(false)}
               >
                 <FontAwesome name="chevron-left" size={16} color="#f59e0b" />
-                <Text style={styles.closeBtnText}>Back</Text>
+                <Text style={styles.closeBtnText}>{tr("Back")}</Text>
               </Pressable>
 
               <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -468,7 +470,7 @@ export default function TabOneScreen() {
                       <View style={styles.recipeSection}>
                         <View style={styles.titleRow}>
                           <View style={styles.amberAccentBar} />
-                          <Text style={styles.sectionTitle}>Ingredients</Text>
+                          <Text style={styles.sectionTitle}>{tr("Ingredients")}</Text>
                         </View>
                         {selectedRecipe.extendedIngredients.map((ing, idx) => (
                           <View key={ing.id || idx} style={styles.ingredientRow}>
@@ -483,7 +485,7 @@ export default function TabOneScreen() {
                   <View style={styles.recipeSection}>
                     <View style={styles.titleRow}>
                       <View style={styles.amberAccentBar} />
-                      <Text style={styles.sectionTitle}>Preparation Steps</Text>
+                      <Text style={styles.sectionTitle}>{tr("Preparation Steps")}</Text>
                     </View>
 
                     {loadingDetails ? (
@@ -506,7 +508,7 @@ export default function TabOneScreen() {
                     ) : (
                       <View>
                         <Text style={styles.stepText}>
-                          Detailed step-by-step instructions are not directly available for this item.
+                          {tr("Detailed step-by-step instructions are not directly available for this item.")}
                         </Text>
                         {selectedRecipe?.sourceUrl && (
                           <Pressable
@@ -514,7 +516,7 @@ export default function TabOneScreen() {
                             onPress={() => handleOpenLink(selectedRecipe.sourceUrl)}
                           >
                             <Text style={{ color: "#f59e0b", fontWeight: "600" }}>
-                              View full recipe source →
+                              {tr("View full recipe source →")}
                             </Text>
                           </Pressable>
                         )}
@@ -554,10 +556,10 @@ export default function TabOneScreen() {
             <View style={styles.sectionHeader}>
               <View style={styles.titleRow}>
                 <View style={styles.amberAccentBar} />
-                <Text style={styles.sectionTitle}>Fresh from the Community</Text>
+                <Text style={styles.sectionTitle}>{tr("Fresh from the Community")}</Text>
               </View>
               <TouchableOpacity activeOpacity={0.7} onPress={() => router.push("/community" as any)}>
-                <Text style={styles.seeAllText}>View All</Text>
+                <Text style={styles.seeAllText}>{tr("View All")}</Text>
               </TouchableOpacity>
             </View>
             <ScrollView
@@ -594,7 +596,7 @@ export default function TabOneScreen() {
           />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search recipes, ingredients, or techniques..."
+            placeholder={tr("Search recipes, ingredients, or techniques...")}
             value={search}
             onChangeText={setSearch}
             onSubmitEditing={() => fetchSpoonacular(true)}
@@ -637,7 +639,7 @@ export default function TabOneScreen() {
             <View style={styles.sectionHeader}>
               <View style={styles.titleRow}>
                 <View style={styles.amberAccentBar} />
-                <Text style={styles.sectionTitle}>Search Results</Text>
+                <Text style={styles.sectionTitle}>{tr("Search Results")}</Text>
               </View>
               <Text style={styles.resultsCount}>{totalResults} items</Text>
             </View>
@@ -656,7 +658,7 @@ export default function TabOneScreen() {
                 onPress={() => fetchSpoonacular(false)}
                 style={styles.moreButton}
               >
-                <Text style={styles.moreButtonText}>Load More</Text>
+                <Text style={styles.moreButtonText}>{tr("Load More")}</Text>
               </Pressable>
             )}
           </View>
@@ -666,13 +668,13 @@ export default function TabOneScreen() {
         <View style={styles.sectionHeader}>
           <View style={styles.titleRow}>
             <View style={styles.amberAccentBar} />
-            <Text style={styles.sectionTitle}>Masterclass: Basics to Chef</Text>
+            <Text style={styles.sectionTitle}>{tr("Masterclass: Basics to Chef")}</Text>
           </View>
           <TouchableOpacity
             activeOpacity={0.7}
             onPress={() => router.push("/masterclassLibrary" as never)}
           >
-            <Text style={styles.seeAllText}>View All</Text>
+            <Text style={styles.seeAllText}>{tr("View All")}</Text>
           </TouchableOpacity>
         </View>
 
@@ -689,10 +691,10 @@ export default function TabOneScreen() {
         <View style={styles.sectionHeader}>
           <View style={styles.titleRow}>
             <View style={styles.amberAccentBar} />
-            <Text style={styles.sectionTitle}>Culinary Services</Text>
+            <Text style={styles.sectionTitle}>{tr("Culinary Services")}</Text>
           </View>
           <TouchableOpacity activeOpacity={0.7} onPress={() => router.push("/services" as never)}>
-            <Text style={styles.seeAllText}>View All</Text>
+            <Text style={styles.seeAllText}>{tr("View All")}</Text>
           </TouchableOpacity>
         </View>
 

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -15,6 +15,7 @@ import {
   Image,
   Platform,
   KeyboardAvoidingView,
+  Switch,
 } from "react-native";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import Constants from "expo-constants";
@@ -24,10 +25,11 @@ import { doc, setDoc } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
 import { reauthenticate, deleteAccount } from "../../lib/account";
 import { primaryProvider, reauthenticateSocial, signOutSocial, SignInCancelled } from "../../lib/socialAuth";
-import { unregisterPush } from "../../lib/push";
+import { unregisterPush, enablePush, pushPermission } from "../../lib/push";
+import { remindersEnabled, setRemindersEnabled } from "../../lib/reminders";
 import { openStoreReview } from "../../lib/review";
 import { claimName, nameProblem } from "../../lib/names";
-import { LANGUAGES, setLang, useLang, useT } from "../../lib/i18n";
+import { LANGUAGES, setLang, useLang, useT, tr } from "../../lib/i18n";
 import { useUserStore } from "../../store/userStore";
 import { useThemeMode, ThemePreference, themedStyles, tc, statusBarStyle } from "../../lib/theme";
 import ScreenHeader from "../../components/ScreenHeader";
@@ -57,6 +59,26 @@ export default function SettingsScreen() {
   const [nameModal, setNameModal] = useState(false);
   const [nameDraft, setNameDraft] = useState(user?.displayName || "");
   const [savingName, setSavingName] = useState(false);
+  const [dinnerOn, setDinnerOn] = useState(true);
+  useEffect(() => {
+    (async () => setDinnerOn((await remindersEnabled()) && (await pushPermission()) === "granted"))();
+  }, []);
+  const toggleDinner = async (on: boolean) => {
+    setDinnerOn(on);
+    if (on && (await pushPermission()) !== "granted") {
+      const ok = user?.uid ? await enablePush(user.uid) : false;
+      if (!ok) {
+        setDinnerOn(false);
+        Alert.alert(
+          tr("Notifications are off"),
+          tr("Turn on notifications for GASTRO in your phone's Settings to get dinner ideas."),
+          [{ text: tr("Not now"), style: "cancel" }, { text: tr("Open Settings"), onPress: () => Linking.openSettings() }]
+        );
+        return;
+      }
+    }
+    await setRemindersEnabled(on);
+  };
 
   // Blocked chefs
   const blocked = useBlockedUsers(user?.uid);
@@ -74,10 +96,10 @@ export default function SettingsScreen() {
   };
 
   const handleLogout = () => {
-    Alert.alert("Log out?", "You'll need to sign in again to use GASTRO.", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(tr("Log out?"), tr("You'll need to sign in again to use GASTRO."), [
+      { text: tr("Cancel"), style: "cancel" },
       {
-        text: "Log Out",
+        text: tr("Log Out"),
         style: "destructive",
         onPress: async () => {
           try {
@@ -88,7 +110,7 @@ export default function SettingsScreen() {
             router.replace("/auth/login");
           } catch (err) {
             console.error("Logout error:", err);
-            Alert.alert("Error", "Couldn't log out. Please try again.");
+            Alert.alert(tr("Error"), tr("Couldn't log out. Please try again."));
           }
         },
       },
@@ -100,7 +122,7 @@ export default function SettingsScreen() {
     if (!user || !name) return;
     const problem = nameProblem(name);
     if (problem) {
-      Alert.alert("Try another name", problem);
+      Alert.alert(tr("Try another name"), problem);
       return;
     }
     setSavingName(true);
@@ -108,7 +130,7 @@ export default function SettingsScreen() {
       await claimName(name);
       setNameModal(false);
     } catch (err: any) {
-      Alert.alert("Couldn't change your name", err?.message || "Please try again.");
+      Alert.alert(tr("Couldn't change your name"), err?.message || "Please try again.");
     } finally {
       setSavingName(false);
     }
@@ -116,20 +138,19 @@ export default function SettingsScreen() {
 
   const handlePasswordReset = () => {
     if (!user?.email) return;
-    Alert.alert(
-      "Change password",
+    Alert.alert(tr("Change password"),
       `We'll email a password reset link to ${user.email}.`,
       [
-        { text: "Cancel", style: "cancel" },
+        { text: tr("Cancel"), style: "cancel" },
         {
-          text: "Send Link",
+          text: tr("Send Link"),
           onPress: async () => {
             try {
               await sendPasswordResetEmail(auth, user.email!);
-              Alert.alert("Check your inbox", "Follow the link in the email to set a new password.");
+              Alert.alert(tr("Check your inbox"), tr("Follow the link in the email to set a new password."));
             } catch (err) {
               console.error("Reset email failed:", err);
-              Alert.alert("Error", "Couldn't send the reset email. Please try again later.");
+              Alert.alert(tr("Error"), tr("Couldn't send the reset email. Please try again later."));
             }
           },
         },
@@ -158,7 +179,7 @@ export default function SettingsScreen() {
       setDeleteModal(false);
       setUser(null);
       router.replace("/auth/login");
-      Alert.alert("Account deleted", "Your account and data have been removed.");
+      Alert.alert(tr("Account deleted"), tr("Your account and data have been removed."));
     } catch (err: any) {
       const code = err?.code || "";
       if (err instanceof SignInCancelled) {
@@ -181,7 +202,7 @@ export default function SettingsScreen() {
   const openEmail = (subject: string, body = "") => {
     const url = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     Linking.openURL(url).catch(() =>
-      Alert.alert("No email app", `Email us at ${SUPPORT_EMAIL}`)
+      Alert.alert(tr("No email app"), `Email us at ${SUPPORT_EMAIL}`)
     );
   };
 
@@ -226,7 +247,7 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
-      <ScreenHeader title="Settings" onBack={handleBack} />
+      <ScreenHeader title={tr("Settings")} onBack={handleBack} />
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
         {/* Account summary */}
         <Pressable style={styles.profileCard} onPress={() => router.push("/profile" as any)}>
@@ -252,7 +273,7 @@ export default function SettingsScreen() {
 
         {/* Appearance */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Appearance</Text>
+          <Text style={styles.sectionTitle}>{tr("Appearance")}</Text>
           <View style={styles.segment}>
             {THEME_OPTIONS.map((opt) => {
               const active = preference === opt.value;
@@ -270,7 +291,7 @@ export default function SettingsScreen() {
                     color={active ? tc("#0f1115") : tc("#a1a1aa")}
                   />
                   <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                    {opt.label}
+                    {tr(opt.label)}
                   </Text>
                 </Pressable>
               );
@@ -301,15 +322,39 @@ export default function SettingsScreen() {
           <Text style={styles.langHint}>{t("settings.languageHint")}</Text>
         </View>
 
+        {/* Notifications */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{tr("Notifications")}</Text>
+          <View style={styles.card}>
+            <View style={styles.row}>
+              <View style={[styles.rowLeft, { flex: 1 }]}>
+                <View style={styles.iconContainer}>
+                  <FontAwesome name="cutlery" size={14} color="#f59e0b" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowLabel}>{tr("Dinner idea reminders")}</Text>
+                  <Text style={styles.langHint}>{tr("A friendly nudge if you haven't cooked with us in a few days. Never more than one at a time.")}</Text>
+                </View>
+              </View>
+              <Switch
+                value={dinnerOn}
+                onValueChange={toggleDinner}
+                trackColor={{ true: "#f59e0b", false: "#3f3f46" }}
+                accessibilityLabel={tr("Dinner idea reminders")}
+              />
+            </View>
+          </View>
+        </View>
+
         {/* Account */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Account</Text>
+          <Text style={styles.sectionTitle}>{tr("Account")}</Text>
           <View style={styles.card}>
-            <Row icon="user" label="Edit Profile" onPress={() => router.push("/profile" as any)} />
+            <Row icon="user" label={tr("Edit Profile")} onPress={() => router.push("/profile" as any)} />
             <View style={styles.divider} />
             <Row
               icon="id-card-o"
-              label="Display Name"
+              label={tr("Display Name")}
               value={user?.displayName || "Not set"}
               onPress={() => {
                 setNameDraft(user?.displayName || "");
@@ -317,22 +362,22 @@ export default function SettingsScreen() {
               }}
             />
             <View style={styles.divider} />
-            <Row icon="envelope-o" label="Email" value={user?.email || ""} />
+            <Row icon="envelope-o" label={tr("Email")} value={user?.email || ""} />
             <View style={styles.divider} />
             {provider === "password" ? (
               <>
-                <Row icon="lock" label="Change Password" onPress={handlePasswordReset} />
+                <Row icon="lock" label={tr("Change Password")} onPress={handlePasswordReset} />
                 <View style={styles.divider} />
               </>
             ) : (
               <>
-                <Row icon={provider === "apple" ? "apple" : "google"} label="Signed in with" value={providerName} />
+                <Row icon={provider === "apple" ? "apple" : "google"} label={tr("Signed in with")} value={providerName} />
                 <View style={styles.divider} />
               </>
             )}
             <Row
               icon="ban"
-              label="Blocked Chefs"
+              label={tr("Blocked Chefs")}
               value={blocked.length ? String(blocked.length) : "None"}
               onPress={() => setBlockedModal(true)}
             />
@@ -341,17 +386,17 @@ export default function SettingsScreen() {
 
         {/* Support */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Support</Text>
+          <Text style={styles.sectionTitle}>{tr("Support")}</Text>
           <View style={styles.card}>
             <Row
               icon="question-circle"
-              label="Contact Support"
+              label={tr("Contact Support")}
               onPress={() => openEmail("GASTRO Support", deviceInfo)}
             />
             <View style={styles.divider} />
             <Row
               icon="bug"
-              label="Report a Problem"
+              label={tr("Report a Problem")}
               onPress={() =>
                 openEmail("GASTRO Bug Report", `What happened?\n\nWhat did you expect?${deviceInfo}`)
               }
@@ -359,7 +404,7 @@ export default function SettingsScreen() {
             <View style={styles.divider} />
             <Row
               icon="lightbulb-o"
-              label="Suggest a Feature"
+              label={tr("Suggest a Feature")}
               onPress={() => openEmail("GASTRO Feature Idea", deviceInfo)}
             />
           </View>
@@ -367,21 +412,21 @@ export default function SettingsScreen() {
 
         {/* About */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>About</Text>
+          <Text style={styles.sectionTitle}>{tr("About")}</Text>
           <View style={styles.card}>
-            <Row icon="info-circle" label="About GASTRO" onPress={() => router.push("/about" as any)} />
+            <Row icon="info-circle" label={tr("About GASTRO")} onPress={() => router.push("/about" as any)} />
             <View style={styles.divider} />
-            <Row icon="star" label="Rate GASTRO" onPress={openStoreReview} />
+            <Row icon="star" label={tr("Rate GASTRO")} onPress={openStoreReview} />
             <View style={styles.divider} />
             <Row
               icon="shield"
-              label="Privacy Policy"
+              label={tr("Privacy Policy")}
               onPress={() => router.push({ pathname: "/legal", params: { doc: "privacy" } } as any)}
             />
             <View style={styles.divider} />
             <Row
               icon="file-text-o"
-              label="Terms of Service"
+              label={tr("Terms of Service")}
               onPress={() => router.push({ pathname: "/legal", params: { doc: "terms" } } as any)}
             />
           </View>
@@ -390,14 +435,14 @@ export default function SettingsScreen() {
         {/* Log out */}
         <Pressable style={styles.logoutBtn} onPress={handleLogout}>
           <FontAwesome name="sign-out" size={16} color="#ef4444" />
-          <Text style={styles.logoutText}>Log Out</Text>
+          <Text style={styles.logoutText}>{tr("Log Out")}</Text>
         </Pressable>
 
         {/* Danger zone */}
         <View style={styles.card}>
           <Row
             icon="trash-o"
-            label="Delete Account"
+            label={tr("Delete Account")}
             danger
             onPress={() => {
               setPassword("");
@@ -420,13 +465,13 @@ export default function SettingsScreen() {
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Display Name</Text>
-            <Text style={styles.modalBody}>This is how other chefs see you.</Text>
+            <Text style={styles.modalTitle}>{tr("Display Name")}</Text>
+            <Text style={styles.modalBody}>{tr("This is how other chefs see you.")}</Text>
             <TextInput
               style={styles.input}
               value={nameDraft}
               onChangeText={setNameDraft}
-              placeholder="Your name"
+              placeholder={tr("Your name")}
               placeholderTextColor="#71717a"
               autoFocus
               maxLength={40}
@@ -435,7 +480,7 @@ export default function SettingsScreen() {
             />
             <View style={styles.modalActions}>
               <Pressable style={styles.modalSecondary} onPress={() => setNameModal(false)}>
-                <Text style={styles.modalSecondaryText}>Cancel</Text>
+                <Text style={styles.modalSecondaryText}>{tr("Cancel")}</Text>
               </Pressable>
               <Pressable
                 style={[styles.modalPrimary, (!nameDraft.trim() || savingName) && styles.disabled]}
@@ -445,7 +490,7 @@ export default function SettingsScreen() {
                 {savingName ? (
                   <ActivityIndicator color={tc("#0f1115")} />
                 ) : (
-                  <Text style={styles.modalPrimaryText}>Save</Text>
+                  <Text style={styles.modalPrimaryText}>{tr("Save")}</Text>
                 )}
               </Pressable>
             </View>
@@ -457,10 +502,10 @@ export default function SettingsScreen() {
       <Modal visible={blockedModal} transparent animationType="fade" onRequestClose={() => setBlockedModal(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Blocked Chefs</Text>
+            <Text style={styles.modalTitle}>{tr("Blocked Chefs")}</Text>
             {blocked.length === 0 ? (
               <Text style={styles.modalBody}>
-                You haven't blocked anyone. You can block a chef from the ⋯ menu on any of their recipes.
+                {tr("You haven't blocked anyone. You can block a chef from the ⋯ menu on any of their recipes.")}
               </Text>
             ) : (
               <ScrollView style={{ maxHeight: 320 }}>
@@ -473,11 +518,11 @@ export default function SettingsScreen() {
                       style={styles.unblockBtn}
                       onPress={() =>
                         user && unblockUser(user.uid, b.uid).catch(() =>
-                          Alert.alert("Error", "Couldn't unblock. Please try again.")
+                          Alert.alert(tr("Error"), tr("Couldn't unblock. Please try again."))
                         )
                       }
                     >
-                      <Text style={styles.unblockText}>Unblock</Text>
+                      <Text style={styles.unblockText}>{tr("Unblock")}</Text>
                     </Pressable>
                   </View>
                 ))}
@@ -485,7 +530,7 @@ export default function SettingsScreen() {
             )}
             <View style={styles.modalActions}>
               <Pressable style={styles.modalSecondary} onPress={() => setBlockedModal(false)}>
-                <Text style={styles.modalSecondaryText}>Done</Text>
+                <Text style={styles.modalSecondaryText}>{tr("Done")}</Text>
               </Pressable>
             </View>
           </View>
@@ -499,7 +544,7 @@ export default function SettingsScreen() {
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <View style={styles.modalCard}>
-            <Text style={[styles.modalTitle, styles.dangerText]}>Delete account?</Text>
+            <Text style={[styles.modalTitle, styles.dangerText]}>{tr("Delete account?")}</Text>
             <Text style={styles.modalBody}>
               This permanently deletes your account, recipes, grocery lists, favorites, friends and
               photos. This can't be undone.
@@ -509,7 +554,7 @@ export default function SettingsScreen() {
                 style={styles.input}
                 value={password}
                 onChangeText={setPassword}
-                placeholder="Enter your password to confirm"
+                placeholder={tr("Enter your password to confirm")}
                 placeholderTextColor="#71717a"
                 secureTextEntry
                 autoCapitalize="none"
@@ -525,7 +570,7 @@ export default function SettingsScreen() {
                 onPress={() => setDeleteModal(false)}
                 disabled={deleting}
               >
-                <Text style={styles.modalSecondaryText}>Cancel</Text>
+                <Text style={styles.modalSecondaryText}>{tr("Cancel")}</Text>
               </Pressable>
               <Pressable
                 style={[styles.modalDanger, deleting && styles.disabled]}
@@ -535,7 +580,7 @@ export default function SettingsScreen() {
                 {deleting ? (
                   <ActivityIndicator color="#ffffff" />
                 ) : (
-                  <Text style={styles.modalDangerText}>Delete</Text>
+                  <Text style={styles.modalDangerText}>{tr("Delete")}</Text>
                 )}
               </Pressable>
             </View>

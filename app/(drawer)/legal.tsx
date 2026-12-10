@@ -4,6 +4,7 @@ import { useLocalSearchParams } from "expo-router";
 import ScreenHeader from "../../components/ScreenHeader";
 import { SUPPORT_EMAIL } from "../../lib/appInfo";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
+import { tr, useLang } from "../../lib/i18n";
 
 // NOTE: Review these documents before public release; they describe what the
 // app does today but are not legal advice.
@@ -28,7 +29,7 @@ const PRIVACY: { h: string; p: string }[] = [
   },
   {
     h: "Notifications",
-    p: "If you turn on push notifications, we store a device token so we can tell you about new messages, friend requests and saves of your recipes. Notifications are sent through Expo's push service and Apple. You can turn them off anytime in your iPhone Settings, and the token is removed when you sign out or delete your account.",
+    p: "If you turn on push notifications, we store a device token so we can tell you about new messages, friend requests and saves of your recipes. Notifications are sent through Expo's push service and Apple. We may also show an occasional \"what's for dinner?\" reminder that is scheduled on your phone itself, only if you haven't opened GASTRO for a few days; turn it off in Settings → Notifications. You can turn all notifications off anytime in your iPhone Settings, and the token is removed when you sign out or delete your account.",
   },
   {
     h: "Leaderboard",
@@ -76,6 +77,7 @@ const TERMS: { h: string; p: string }[] = [
 ];
 
 export default function LegalScreen() {
+  useLang();
   useThemeMode();
   const { doc } = useLocalSearchParams<{ doc?: string }>();
   const isTerms = doc === "terms";
@@ -88,8 +90,8 @@ export default function LegalScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         {sections.map((s) => (
           <View key={s.h} style={styles.section}>
-            <Text style={styles.heading}>{s.h}</Text>
-            <Text style={styles.body}>{s.p}</Text>
+            <Text style={styles.heading}>{tr(s.h)}</Text>
+            <Text style={styles.body}>{tr(s.p)}</Text>
           </View>
         ))}
       </ScrollView>

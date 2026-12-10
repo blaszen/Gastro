@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, Text, Modal, Pressable } from "react-native";
+import { View, Text, Modal, Pressable, AppState } from "react-native";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 import { enablePush, shouldOfferPush, snoozePushPrompt, syncPushToken } from "../lib/push";
 import { themedStyles, useThemeMode } from "../lib/theme";
+import { tr, useLang } from "../lib/i18n";
+import { scheduleDinnerReminders } from "../lib/reminders";
 
 /**
  * Mounted inside the signed-in drawer:
@@ -33,6 +35,9 @@ export default function PushPrompt({ uid }: { uid?: string | null }) {
   useEffect(() => {
     if (!uid) return;
     syncPushToken(uid);
+    scheduleDinnerReminders();
+    // Coming back from the background counts as a visit too.
+    const appSub = AppState.addEventListener("change", (st) => st === "active" && scheduleDinnerReminders());
     let cancelled = false;
     const t = setTimeout(async () => {
       if (!cancelled && (await shouldOfferPush())) setVisible(true);
@@ -40,6 +45,7 @@ export default function PushPrompt({ uid }: { uid?: string | null }) {
     return () => {
       cancelled = true;
       clearTimeout(t);
+      appSub.remove();
     };
   }, [uid]);
 
@@ -47,6 +53,7 @@ export default function PushPrompt({ uid }: { uid?: string | null }) {
     if (!uid) return;
     setBusy(true);
     await enablePush(uid);
+    await scheduleDinnerReminders();
     setBusy(false);
     setVisible(false);
   };
@@ -63,8 +70,8 @@ export default function PushPrompt({ uid }: { uid?: string | null }) {
           <View style={styles.icon}>
             <FontAwesome name="bell" size={24} color="#f59e0b" />
           </View>
-          <Text style={styles.title}>Stay in the loop?</Text>
-          <Text style={styles.body}>We'll only ping you when it matters:</Text>
+          <Text style={styles.title}>{tr("Stay in the loop?")}</Text>
+          <Text style={styles.body}>{tr("We'll only ping you when it matters:")}</Text>
           {[
             ["comments", "A friend messages you"],
             ["user-plus", "Someone sends or accepts a friend request"],
@@ -75,12 +82,12 @@ export default function PushPrompt({ uid }: { uid?: string | null }) {
               <Text style={styles.rowText}>{text}</Text>
             </View>
           ))}
-          <Text style={styles.fine}>No marketing spam. Change it anytime in iPhone Settings.</Text>
+          <Text style={styles.fine}>{tr("No marketing spam. Change it anytime in iPhone Settings.")}</Text>
           <Pressable style={styles.primary} onPress={enable} disabled={busy}>
             <Text style={styles.primaryText}>{busy ? "One sec…" : "Turn On Notifications"}</Text>
           </Pressable>
           <Pressable style={styles.secondary} onPress={later} disabled={busy}>
-            <Text style={styles.secondaryText}>Not now</Text>
+            <Text style={styles.secondaryText}>{tr("Not now")}</Text>
           </Pressable>
         </View>
       </View>

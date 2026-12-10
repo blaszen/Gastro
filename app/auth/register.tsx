@@ -15,12 +15,16 @@ import {
 import { Feather } from "@expo/vector-icons";
 import { SocialAuthButtons, TrustNote } from "../../components/SocialAuthButtons";
 import { claimName, isNameTaken, nameProblem } from "../../lib/names";
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { createUserWithEmailAndPassword, updateProfile, sendEmailVerification } from "firebase/auth";
+import { isDisposableEmail } from "../../lib/authGate";
 import { doc, setDoc } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
 import { router } from "expo-router";
+import { LanguageButton } from "../../components/LanguageButton";
+import { tr, useLang } from "../../lib/i18n";
 
 export default function Register() {
+  useLang();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -32,11 +36,15 @@ export default function Register() {
     const cleanName = name.trim();
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanName || !cleanEmail || !password) {
-      setError("Please fill in all fields.");
+      setError(tr("Please fill in all fields."));
       return;
     }
     if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+      setError(tr("Password must be at least 6 characters."));
+      return;
+    }
+    if (isDisposableEmail(cleanEmail)) {
+      setError(tr("Please use a real email address. Temporary inboxes can't be verified."));
       return;
     }
     const problem = nameProblem(cleanName);
@@ -51,7 +59,7 @@ export default function Register() {
     try {
       // Names are unique: check before creating the account.
       if (await isNameTaken(cleanName)) {
-        setError(`"${cleanName}" is taken. Try adding a last initial or a nickname.`);
+        setError(tr("\"{name}\" is taken. Try adding a last initial or a nickname.", { name: cleanName }));
         return;
       }
       const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
@@ -69,19 +77,21 @@ export default function Register() {
       ).catch((e) => console.error("Profile creation failed:", e));
       // Reserve the name (adds a number only if someone grabbed it a moment ago).
       await claimName(cleanName, true).catch((e) => console.error("Name claim failed:", e));
-      router.replace("/(drawer)");
+      // Confirm the email is real before they can use the app.
+      await sendEmailVerification(cred.user).catch((e) => console.error("Verification email failed:", e));
+      router.replace("/auth/verify-email");
     } catch (e: any) {
       const code = e?.code || "";
       setError(
         code === "auth/email-already-in-use"
-          ? "An account with this email already exists. Try logging in."
+          ? tr("An account with this email already exists. Try logging in.")
           : code === "auth/invalid-email"
-          ? "That email address doesn't look right."
+          ? tr("That email address doesn't look right.")
           : code === "auth/weak-password"
-          ? "Please choose a stronger password (at least 6 characters)."
+          ? tr("Please choose a stronger password (at least 6 characters).")
           : code === "auth/network-request-failed"
-          ? "No connection. Check your internet and try again."
-          : "Couldn't create your account. Please try again."
+          ? tr("No connection. Check your internet and try again.")
+          : tr("Couldn't create your account. Please try again.")
       );
     } finally {
       setLoading(false);
@@ -91,6 +101,7 @@ export default function Register() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" backgroundColor="#0f1115" />
+      <LanguageButton />
       <KeyboardAvoidingView
         style={styles.container}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -107,7 +118,7 @@ export default function Register() {
               Create Account<Text style={styles.brandDot}>.</Text>
             </Text>
             <Text style={styles.subtitle}>
-              Free forever. One tap with Apple or Google, or use your email.
+              {tr("Free forever. One tap with Apple or Google, or use your email.")}
             </Text>
           </View>
 
@@ -115,9 +126,9 @@ export default function Register() {
 
           {/* Form Inputs */}
           <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>Name</Text>
+            <Text style={styles.inputLabel}>{tr("Name")}</Text>
             <TextInput
-              placeholder="Your name"
+              placeholder={tr("Your name")}
               placeholderTextColor="#71717a"
               style={styles.input}
               onChangeText={setName}
@@ -127,9 +138,9 @@ export default function Register() {
               textContentType="name"
             />
 
-            <Text style={styles.inputLabel}>Email Address</Text>
+            <Text style={styles.inputLabel}>{tr("Email Address")}</Text>
             <TextInput
-              placeholder="chef@kitchen.com"
+              placeholder={tr("chef@kitchen.com")}
               placeholderTextColor="#71717a"
               style={styles.input}
               onChangeText={setEmail}
@@ -140,10 +151,10 @@ export default function Register() {
               keyboardType="email-address"
             />
 
-            <Text style={styles.inputLabel}>Password</Text>
+            <Text style={styles.inputLabel}>{tr("Password")}</Text>
             <View style={styles.passwordWrap}>
               <TextInput
-                placeholder="At least 6 characters"
+                placeholder={tr("At least 6 characters")}
                 placeholderTextColor="#71717a"
                 secureTextEntry={!showPassword}
                 textContentType="newPassword"
@@ -178,7 +189,7 @@ export default function Register() {
             {loading ? (
               <ActivityIndicator color="#0f1115" />
             ) : (
-              <Text style={styles.btnText}>Create Account</Text>
+              <Text style={styles.btnText}>{tr("Create Account")}</Text>
             )}
           </TouchableOpacity>
 
@@ -188,7 +199,7 @@ export default function Register() {
             activeOpacity={0.7}
           >
             <Text style={styles.backText}>
-              Already have an account? <Text style={styles.backHighlight}>Log in</Text>
+              Already have an account? <Text style={styles.backHighlight}>{tr("Log in")}</Text>
             </Text>
           </TouchableOpacity>
 

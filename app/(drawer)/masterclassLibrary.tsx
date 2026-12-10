@@ -16,8 +16,10 @@ import { auth } from "../../lib/firebase";
 import { LEVELS, TOTAL_LESSONS, nextLesson, rankFor } from "../../lib/curriculum";
 import { useLessonProgress } from "../../lib/progress";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
+import { tr, useLang } from "../../lib/i18n";
 
 export default function MasterclassScreen() {
+  useLang();
   useThemeMode();
   const router = useRouter();
   const { done, loading } = useLessonProgress(auth.currentUser?.uid);
@@ -35,7 +37,7 @@ export default function MasterclassScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
-      <ScreenHeader title="Masterclass" subtitle="From basics to chef level" />
+      <ScreenHeader title={tr("Masterclass")} subtitle={tr("From basics to chef level")} />
 
       {loading ? (
         <ActivityIndicator color="#f59e0b" style={{ marginTop: 40 }} />
@@ -48,8 +50,8 @@ export default function MasterclassScreen() {
                 <FontAwesome name="trophy" size={20} color="#f59e0b" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.rankLabel}>Your rank</Text>
-                <Text style={styles.rankTitle}>{current.title}</Text>
+                <Text style={styles.rankLabel}>{tr("Your rank")}</Text>
+                <Text style={styles.rankTitle}>{tr(current.title)}</Text>
               </View>
               <Text style={styles.rankCount}>
                 {completed}/{TOTAL_LESSONS}
@@ -60,7 +62,7 @@ export default function MasterclassScreen() {
             </View>
             <Text style={styles.rankHint}>
               {next
-                ? `${next.min - completed} more lesson${next.min - completed === 1 ? "" : "s"} to ${next.title}`
+                ? `${next.min - completed} more lesson${next.min - completed === 1 ? "" : "s"} to ${tr(next.title)}`
                 : "You've reached the top rank. Chapeau, Chef!"}
             </Text>
 
@@ -98,13 +100,13 @@ export default function MasterclassScreen() {
                       {complete ? (
                         <View style={styles.doneChip}>
                           <FontAwesome name="check" size={10} color="#0f1115" />
-                          <Text style={styles.doneChipText}>Complete</Text>
+                          <Text style={styles.doneChipText}>{tr("Complete")}</Text>
                         </View>
                       ) : null}
                     </View>
-                    <Text style={styles.levelTitle}>{level.title}</Text>
+                    <Text style={styles.levelTitle}>{tr(level.title)}</Text>
                     <Text style={styles.levelTagline} numberOfLines={2}>
-                      {level.tagline}
+                      {tr(level.tagline)}
                     </Text>
                     <View style={styles.levelFooter}>
                       <View style={styles.levelTrack}>
@@ -140,10 +142,10 @@ export default function MasterclassScreen() {
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={[styles.lessonTitle, isDone && styles.lessonTitleDone]} numberOfLines={1}>
-                              {lesson.title}
+                              {tr(lesson.title)}
                             </Text>
                             <Text style={styles.lessonSummary} numberOfLines={1}>
-                              {lesson.summary}
+                              {tr(lesson.summary)}
                             </Text>
                           </View>
                           <Text style={styles.lessonMin}>{lesson.minutes} min</Text>

@@ -8,6 +8,7 @@ import Constants from "expo-constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { arrayRemove, arrayUnion, doc, setDoc } from "firebase/firestore";
 import { db } from "./firebase";
+import { cancelDinnerReminders } from "./reminders";
 
 const TOKEN_KEY = "gastro.pushToken";
 const PROMPT_KEY = "gastro.pushPromptedAt";
@@ -96,6 +97,7 @@ export async function shouldOfferPush() {
 
 /** Stops pushes to this phone (sign-out / delete account). */
 export async function unregisterPush(uid: string) {
+  cancelDinnerReminders().catch(() => {});
   try {
     const token = await AsyncStorage.getItem(TOKEN_KEY);
     if (token) await setDoc(pushRef(uid), { tokens: arrayRemove(token) }, { merge: true });

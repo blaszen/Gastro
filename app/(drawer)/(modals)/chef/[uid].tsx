@@ -28,11 +28,13 @@ import {
 import ScreenHeader from "../../../../components/ScreenHeader";
 import RecipeImage from "../../../../components/RecipeImage";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../../../lib/theme";
+import { tr, useLang } from "../../../../lib/i18n";
 
 const GRID_GAP = 12;
 const CARD_WIDTH = (Dimensions.get("window").width - 40 - GRID_GAP) / 2;
 
 export default function ChefProfileScreen() {
+  useLang();
   useThemeMode();
   const router = useRouter();
   const { uid } = useLocalSearchParams<{ uid: string }>();
@@ -78,7 +80,7 @@ export default function ChefProfileScreen() {
       await fn();
     } catch (err) {
       console.error(msg, err);
-      Alert.alert("Error", msg);
+      Alert.alert(tr("Error"), msg);
     } finally {
       setBusy(false);
     }
@@ -89,9 +91,9 @@ export default function ChefProfileScreen() {
 
   const cancelRequest = () =>
     me && uid &&
-    Alert.alert("Cancel friend request?", undefined, [
-      { text: "Keep", style: "cancel" },
-      { text: "Cancel Request", style: "destructive", onPress: () => act(() => cancelFriendRequest(me, uid), "Couldn't cancel the request.") },
+    Alert.alert(tr("Cancel friend request?"), undefined, [
+      { text: tr("Keep"), style: "cancel" },
+      { text: tr("Cancel Request"), style: "destructive", onPress: () => act(() => cancelFriendRequest(me, uid), "Couldn't cancel the request.") },
     ]);
 
   const acceptRequest = () =>
@@ -107,16 +109,16 @@ export default function ChefProfileScreen() {
   const confirmBlock = () => {
     if (!me || !uid) return;
     Alert.alert(`Block ${name}?`, "You won't see their recipes. You can unblock them in Settings.", [
-      { text: "Cancel", style: "cancel" },
+      { text: tr("Cancel"), style: "cancel" },
       {
-        text: "Block",
+        text: tr("Block"),
         style: "destructive",
         onPress: async () => {
           try {
             await blockUser(me.uid, uid, name);
             router.back();
           } catch {
-            Alert.alert("Error", "Couldn't block this chef.");
+            Alert.alert(tr("Error"), tr("Couldn't block this chef."));
           }
         },
       },
@@ -149,7 +151,7 @@ export default function ChefProfileScreen() {
             {isFriend ? (
               <View style={styles.friendPill}>
                 <FontAwesome name="check" size={10} color="#f59e0b" />
-                <Text style={styles.friendPillText}>Friends</Text>
+                <Text style={styles.friendPillText}>{tr("Friends")}</Text>
               </View>
             ) : null}
             <Text style={styles.headline}>{profile?.headline || "Community Chef"}</Text>
@@ -177,17 +179,17 @@ export default function ChefProfileScreen() {
           <View style={styles.stats}>
             <View style={styles.stat}>
               <Text style={styles.statNum}>{recipes.length}</Text>
-              <Text style={styles.statLabel}>Recipes</Text>
+              <Text style={styles.statLabel}>{tr("Recipes")}</Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.stat}>
               <Text style={styles.statNum}>{favoritesReceived}</Text>
-              <Text style={styles.statLabel}>Saves</Text>
+              <Text style={styles.statLabel}>{tr("Saves")}</Text>
             </View>
             <View style={styles.statDivider} />
             <Pressable style={styles.stat} onPress={() => router.push("/leaderboard" as any)}>
               <Text style={styles.statNum}>{Number((profile as any)?.points) || 0}</Text>
-              <Text style={styles.statLabel}>Points</Text>
+              <Text style={styles.statLabel}>{tr("Points")}</Text>
             </Pressable>
           </View>
 
@@ -196,7 +198,7 @@ export default function ChefProfileScreen() {
             {isMe ? (
               <Pressable style={styles.primaryBtn} onPress={() => router.push("/profile" as any)}>
                 <FontAwesome name="pencil" size={14} color={tc("#0f1115")} />
-                <Text style={styles.primaryText}>Edit Profile</Text>
+                <Text style={styles.primaryText}>{tr("Edit Profile")}</Text>
               </Pressable>
             ) : isFriend ? (
               <Pressable style={styles.primaryBtn} onPress={openChat} disabled={busy}>
@@ -205,7 +207,7 @@ export default function ChefProfileScreen() {
                 ) : (
                   <>
                     <FontAwesome name="comment" size={14} color={tc("#0f1115")} />
-                    <Text style={styles.primaryText}>Message</Text>
+                    <Text style={styles.primaryText}>{tr("Message")}</Text>
                   </>
                 )}
               </Pressable>
@@ -216,7 +218,7 @@ export default function ChefProfileScreen() {
                 ) : (
                   <>
                     <FontAwesome name="check" size={14} color={tc("#0f1115")} />
-                    <Text style={styles.primaryText}>Accept Friend Request</Text>
+                    <Text style={styles.primaryText}>{tr("Accept Friend Request")}</Text>
                   </>
                 )}
               </Pressable>
@@ -243,7 +245,7 @@ export default function ChefProfileScreen() {
               </Pressable>
             )}
             {!isMe ? (
-              <Pressable style={styles.iconBtn} onPress={confirmBlock} accessibilityLabel="Block chef">
+              <Pressable style={styles.iconBtn} onPress={confirmBlock} accessibilityLabel={tr("Block chef")}>
                 <FontAwesome name="ban" size={16} color="#ef4444" />
               </Pressable>
             ) : null}

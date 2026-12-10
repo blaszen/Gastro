@@ -47,7 +47,7 @@ import {
 } from "../../lib/grocery";
 import ScreenHeader from "../../components/ScreenHeader";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
-import { useT } from "../../lib/i18n";
+import { useT, useLang, tr } from "../../lib/i18n";
 
 const LISTS: { value: ListType; label: string; icon: any }[] = [
   { value: "grocery", label: "Grocery", icon: "shopping-basket" },
@@ -55,6 +55,7 @@ const LISTS: { value: ListType; label: string; icon: any }[] = [
 ];
 
 export default function GroceryScreen() {
+  useLang();
   useThemeMode();
   const t = useT();
   const uid = auth.currentUser?.uid;
@@ -189,17 +190,17 @@ export default function GroceryScreen() {
     const open = section.data.filter((i) => !i.checked);
     Alert.alert(section.title, undefined, [
       ...(section.recipeId
-        ? [{ text: "Open Recipe", onPress: () => router.push(`/recipe/${section.recipeId}` as any) }]
+        ? [{ text: tr("Open Recipe"), onPress: () => router.push(`/recipe/${section.recipeId}` as any) }]
         : []),
       ...(open.length
-        ? [{ text: "Check All", onPress: () => batchUpdate(open, "check") }]
-        : [{ text: "Uncheck All", onPress: () => batchUpdate(section.data, "uncheck") }]),
+        ? [{ text: tr("Check All"), onPress: () => batchUpdate(open, "check") }]
+        : [{ text: tr("Uncheck All"), onPress: () => batchUpdate(section.data, "uncheck") }]),
       {
-        text: "Remove This Dish",
+        text: tr("Remove This Dish"),
         style: "destructive" as const,
         onPress: () => batchUpdate(section.data, "delete"),
       },
-      { text: "Cancel", style: "cancel" as const },
+      { text: tr("Cancel"), style: "cancel" as const },
     ]);
   };
 
@@ -222,18 +223,18 @@ export default function GroceryScreen() {
       });
     } catch (err) {
       console.error("Error adding item:", err);
-      Alert.alert("Error", "Could not add that item.");
+      Alert.alert(tr("Error"), tr("Could not add that item."));
     }
   };
 
   const toggleCheck = (item: GroceryItem) =>
     updateDoc(doc(db, "groceryItems", item.id), { checked: !item.checked }).catch(() =>
-      Alert.alert("Error", "Could not update item.")
+      Alert.alert(tr("Error"), tr("Could not update item."))
     );
 
   const deleteItem = (id: string) =>
     deleteDoc(doc(db, "groceryItems", id)).catch(() =>
-      Alert.alert("Error", "Could not delete item.")
+      Alert.alert(tr("Error"), tr("Could not delete item."))
     );
 
   const openEdit = (item: GroceryItem) => {
@@ -254,7 +255,7 @@ export default function GroceryScreen() {
       });
       setEditing(null);
     } catch {
-      Alert.alert("Error", "Could not save changes.");
+      Alert.alert(tr("Error"), tr("Could not save changes."));
     }
   };
 
@@ -265,7 +266,7 @@ export default function GroceryScreen() {
       await updateDoc(doc(db, "groceryItems", editing.id), { list: target });
       setEditing(null);
     } catch {
-      Alert.alert("Error", "Could not move item.");
+      Alert.alert(tr("Error"), tr("Could not move item."));
     }
   };
 
@@ -284,7 +285,7 @@ export default function GroceryScreen() {
       }
     } catch (err) {
       console.error("Batch update failed:", err);
-      Alert.alert("Error", "Could not update the list.");
+      Alert.alert(tr("Error"), tr("Could not update the list."));
     }
   };
 
@@ -293,7 +294,7 @@ export default function GroceryScreen() {
   const showMenu = () => {
     Alert.alert(activeList === "grocery" ? "Grocery List" : "Prep List", undefined, [
       {
-        text: "Share List",
+        text: tr("Share List"),
         onPress: () =>
           Share.share({
             message: listToText(
@@ -303,18 +304,18 @@ export default function GroceryScreen() {
             ),
           }).catch(() => {}),
       },
-      { text: "Uncheck All", onPress: () => batchUpdate(listItems.filter((i) => i.checked), "uncheck") },
-      { text: "Clear Checked", onPress: () => batchUpdate(listItems.filter((i) => i.checked), "delete") },
+      { text: tr("Uncheck All"), onPress: () => batchUpdate(listItems.filter((i) => i.checked), "uncheck") },
+      { text: tr("Clear Checked"), onPress: () => batchUpdate(listItems.filter((i) => i.checked), "delete") },
       {
-        text: "Clear Entire List",
+        text: tr("Clear Entire List"),
         style: "destructive",
         onPress: () =>
-          Alert.alert("Clear list?", `Remove all ${listItems.length} items from your ${listLabel}?`, [
-            { text: "Cancel", style: "cancel" },
-            { text: "Clear", style: "destructive", onPress: () => batchUpdate(listItems, "delete") },
+          Alert.alert(tr("Clear list?"), `Remove all ${listItems.length} items from your ${listLabel}?`, [
+            { text: tr("Cancel"), style: "cancel" },
+            { text: tr("Clear"), style: "destructive", onPress: () => batchUpdate(listItems, "delete") },
           ]),
       },
-      { text: "Cancel", style: "cancel" },
+      { text: tr("Cancel"), style: "cancel" },
     ]);
   };
 
@@ -326,7 +327,7 @@ export default function GroceryScreen() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScreenHeader
-          title="Prep & Grocery"
+          title={tr("Prep & Grocery")}
           subtitle={
             listItems.length
               ? `${completedCount} of ${listItems.length} done`
@@ -363,7 +364,7 @@ export default function GroceryScreen() {
             style={styles.menuBtn}
             onPress={showMenu}
             disabled={listItems.length === 0}
-            accessibilityLabel="List options"
+            accessibilityLabel={tr("List options")}
           >
             <Ionicons
               name="ellipsis-horizontal"
@@ -436,7 +437,7 @@ export default function GroceryScreen() {
         <View style={styles.inputContainer}>
           <TextInput
             style={[styles.input, styles.qtyInput]}
-            placeholder="Qty"
+            placeholder={tr("Qty")}
             placeholderTextColor="#71717a"
             value={newQty}
             onChangeText={setNewQty}
@@ -463,7 +464,7 @@ export default function GroceryScreen() {
             onPress={addItem}
             style={[styles.addBtn, !newName.trim() && styles.addBtnDisabled]}
             disabled={!newName.trim()}
-            accessibilityLabel="Add item"
+            accessibilityLabel={tr("Add item")}
           >
             <FontAwesome name="plus" size={14} color={tc("#0f1115")} />
           </Pressable>
@@ -513,7 +514,7 @@ export default function GroceryScreen() {
                       />
                     </View>
                   </View>
-                  <Pressable onPress={() => dishMenu(section)} hitSlop={10} style={styles.dishMenuBtn} accessibilityLabel="Dish options">
+                  <Pressable onPress={() => dishMenu(section)} hitSlop={10} style={styles.dishMenuBtn} accessibilityLabel={tr("Dish options")}>
                     <Ionicons name="ellipsis-horizontal" size={16} color={tc("#a1a1aa")} />
                   </Pressable>
                 </Pressable>
@@ -594,8 +595,8 @@ export default function GroceryScreen() {
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Edit item</Text>
-            <Text style={styles.modalLabel}>Item</Text>
+            <Text style={styles.modalTitle}>{tr("Edit item")}</Text>
+            <Text style={styles.modalLabel}>{tr("Item")}</Text>
             <TextInput
               style={styles.modalInput}
               value={editName}
@@ -603,12 +604,12 @@ export default function GroceryScreen() {
               maxLength={200}
               placeholderTextColor="#71717a"
             />
-            <Text style={styles.modalLabel}>Quantity</Text>
+            <Text style={styles.modalLabel}>{tr("Quantity")}</Text>
             <TextInput
               style={styles.modalInput}
               value={editQty}
               onChangeText={setEditQty}
-              placeholder="e.g. 2 lbs"
+              placeholder={tr("e.g. 2 lbs")}
               placeholderTextColor="#71717a"
               maxLength={40}
             />
@@ -620,14 +621,14 @@ export default function GroceryScreen() {
             </Pressable>
             <View style={styles.modalActions}>
               <Pressable style={styles.modalSecondary} onPress={() => setEditing(null)}>
-                <Text style={styles.modalSecondaryText}>Cancel</Text>
+                <Text style={styles.modalSecondaryText}>{tr("Cancel")}</Text>
               </Pressable>
               <Pressable
                 style={[styles.modalPrimary, !editName.trim() && styles.addBtnDisabled]}
                 onPress={saveEdit}
                 disabled={!editName.trim()}
               >
-                <Text style={styles.modalPrimaryText}>Save</Text>
+                <Text style={styles.modalPrimaryText}>{tr("Save")}</Text>
               </Pressable>
             </View>
           </View>

@@ -17,8 +17,10 @@ import { db, auth } from "../../lib/firebase";
 import ScreenHeader from "../../components/ScreenHeader";
 import RecipeImage from "../../components/RecipeImage";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
+import { tr, useLang } from "../../lib/i18n";
 
 export default function RecipesModal() {
+  useLang();
   useThemeMode();
   const [recipes, setRecipes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -156,7 +158,7 @@ export default function RecipesModal() {
       <View style={styles.loadingContainer}>
         <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
         <ActivityIndicator size="large" color="#f59e0b" />
-        <Text style={styles.loadingText}>Gathering recipes...</Text>
+        <Text style={styles.loadingText}>{tr("Gathering recipes...")}</Text>
       </View>
     );
   }
@@ -166,8 +168,8 @@ export default function RecipesModal() {
       <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
 
       <ScreenHeader
-        title="My Recipes"
-        subtitle="Manage your personal and published dishes"
+        title={tr("My Recipes")}
+        subtitle={tr("Manage your personal and published dishes")}
       />
 
       <FlatList
@@ -181,9 +183,9 @@ export default function RecipesModal() {
             <View style={styles.emptyIconBg}>
               <FontAwesome name="book" size={24} color="#f59e0b" />
             </View>
-            <Text style={styles.emptyTitle}>No Personal Recipes</Text>
+            <Text style={styles.emptyTitle}>{tr("No Personal Recipes")}</Text>
             <Text style={styles.emptyText}>
-              You haven't added any recipes to your collection yet!
+              {tr("You haven't added any recipes to your collection yet!")}
             </Text>
           </View>
         }

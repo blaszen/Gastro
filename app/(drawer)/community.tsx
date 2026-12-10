@@ -21,8 +21,10 @@ import { useFriends } from "../../lib/social";
 import RecipeImage from "../../components/RecipeImage";
 import { useBlockedIds } from "../../lib/moderation";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
+import { tr, useLang } from "../../lib/i18n";
 
 export default function CommunityFeedModal() {
+  useLang();
   useThemeMode();
   const blockedIds = useBlockedIds(auth.currentUser?.uid);
   const [recipes, setRecipes] = useState<any[]>([]);
@@ -247,7 +249,7 @@ export default function CommunityFeedModal() {
       <View style={styles.loadingContainer}>
         <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
         <ActivityIndicator size="large" color="#f59e0b" />
-        <Text style={styles.loadingText}>Gathering community dishes...</Text>
+        <Text style={styles.loadingText}>{tr("Gathering community dishes...")}</Text>
       </View>
     );
   }
@@ -256,11 +258,11 @@ export default function CommunityFeedModal() {
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
       <ScreenHeader
-        title="Community Feed"
-        subtitle="Explore public creations from other chefs"
+        title={tr("Community Feed")}
+        subtitle={tr("Explore public creations from other chefs")}
       />
       <View style={styles.searchWrap}>
-        <SearchBar value={term} onChangeText={setTerm} placeholder="Search dishes, chefs or ingredients" />
+        <SearchBar value={term} onChangeText={setTerm} placeholder={tr("Search dishes, chefs or ingredients")} />
         <View style={styles.scopeRow}>
           {(["everyone", "friends"] as const).map((sc) => (
             <Pressable

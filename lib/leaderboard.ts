@@ -12,7 +12,13 @@ import {
   query,
   where,
 } from "firebase/firestore";
-import { db } from "./firebase";
+import { getFunctions, httpsCallable } from "firebase/functions";
+import { app, db } from "./firebase";
+
+/** Asks the server to recount the signed-in chef's points (Leaderboard open). */
+export function refreshMyStats() {
+  return httpsCallable(getFunctions(app), "refreshMyStats")({}).catch(() => {});
+}
 
 export const POINTS = { recipe: 10, save: 5, lesson: 3 } as const;
 

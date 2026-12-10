@@ -95,6 +95,13 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    // ---------- App translations (written by Cloud Functions) ----------
+    // Public: the language is chosen before sign-in.
+    match /i18n/{lang} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // ---------- Videos (curated in the Firebase console) ----------
     match /videos/{videoId} {
       allow read: if signedIn();

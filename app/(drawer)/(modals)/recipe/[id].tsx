@@ -23,7 +23,7 @@ import { toggleFavoriteRecipe } from "../../../../lib/favorites";
 import RecipeImage from "../../../../components/RecipeImage";
 import ShareRecipeModal from "../../../../components/ShareRecipeModal"; // Adjust path to ShareRecipeModal if needed
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../../../lib/theme";
-import { langName, useLang, useT } from "../../../../lib/i18n";
+import { langName, useLang, useT, tr } from "../../../../lib/i18n";
 import { RecipeTranslation, translateRecipe } from "../../../../lib/aiRecipe";
 
 export default function RecipeModal() {
@@ -52,7 +52,7 @@ export default function RecipeModal() {
         isFav
       );
     } catch {
-      Alert.alert("Error", "Couldn't update your favorites.");
+      Alert.alert(tr("Error"), tr("Couldn't update your favorites."));
     }
   };
 
@@ -87,17 +87,16 @@ export default function RecipeModal() {
         recipeTitle: recipe?.title || null,
         recipeImage: recipe?.imageUrl || null,
       });
-      Alert.alert(
-        "Added to grocery list",
+      Alert.alert(tr("Added to grocery list"),
         `${count} ingredient${count === 1 ? "" : "s"} added.`,
         [
-          { text: "OK", style: "cancel" },
-          { text: "View List", onPress: () => router.push("/grocery" as any) },
+          { text: tr("OK"), style: "cancel" },
+          { text: tr("View List"), onPress: () => router.push("/grocery" as any) },
         ]
       );
     } catch (err) {
       console.error("Add to grocery failed:", err);
-      Alert.alert("Error", "Couldn't add ingredients to your list.");
+      Alert.alert(tr("Error"), tr("Couldn't add ingredients to your list."));
     } finally {
       setBusy(null);
     }
@@ -111,7 +110,7 @@ export default function RecipeModal() {
     try {
       setTranslation(await translateRecipe({ recipeId }, lang));
     } catch (err: any) {
-      Alert.alert("Translation", err?.message || "Couldn't translate right now.");
+      Alert.alert(tr("Translation"), err?.message || "Couldn't translate right now.");
     } finally {
       setTranslating(false);
     }
@@ -128,13 +127,13 @@ export default function RecipeModal() {
         recipeTitle: recipe?.title || null,
         recipeImage: recipe?.imageUrl || null,
       });
-      Alert.alert("Added to prep list", `${count} prep task${count === 1 ? "" : "s"} for ${recipe?.title || "this dish"}.`, [
-        { text: "OK", style: "cancel" },
-        { text: "View Prep", onPress: () => router.push("/grocery" as any) },
+      Alert.alert(tr("Added to prep list"), `${count} prep task${count === 1 ? "" : "s"} for ${recipe?.title || "this dish"}.`, [
+        { text: tr("OK"), style: "cancel" },
+        { text: tr("View Prep"), onPress: () => router.push("/grocery" as any) },
       ]);
     } catch (err) {
       console.error("Add to prep failed:", err);
-      Alert.alert("Error", "Couldn't add prep tasks.");
+      Alert.alert(tr("Error"), tr("Couldn't add prep tasks."));
     } finally {
       setBusy(null);
     }
@@ -143,20 +142,20 @@ export default function RecipeModal() {
   const handleReport = () => {
     const uid = auth.currentUser?.uid;
     if (!uid || !recipe) return;
-    Alert.alert("Report recipe", "Why are you reporting this recipe?", [
+    Alert.alert(tr("Report recipe"), tr("Why are you reporting this recipe?"), [
       ...REPORT_REASONS.map((reason) => ({
         text: reason,
         onPress: async () => {
           try {
             await reportRecipe(uid, { id: String(id), title: recipe.title, userId: recipe.userId }, reason);
-            Alert.alert("Thanks for reporting", "We'll review this recipe within 24 hours.");
+            Alert.alert(tr("Thanks for reporting"), tr("We'll review this recipe within 24 hours."));
           } catch (err) {
             console.error("Report failed:", err);
-            Alert.alert("Error", "Couldn't send your report. Please try again.");
+            Alert.alert(tr("Error"), tr("Couldn't send your report. Please try again."));
           }
         },
       })),
-      { text: "Cancel", style: "cancel" as const },
+      { text: tr("Cancel"), style: "cancel" as const },
     ]);
   };
 
@@ -168,9 +167,9 @@ export default function RecipeModal() {
       `Block ${name}?`,
       "You won't see their recipes in your feeds. You can unblock them in Settings.",
       [
-        { text: "Cancel", style: "cancel" },
+        { text: tr("Cancel"), style: "cancel" },
         {
-          text: "Block",
+          text: tr("Block"),
           style: "destructive",
           onPress: async () => {
             try {
@@ -179,7 +178,7 @@ export default function RecipeModal() {
               else router.replace("/community" as any);
             } catch (err) {
               console.error("Block failed:", err);
-              Alert.alert("Error", "Couldn't block this chef. Please try again.");
+              Alert.alert(tr("Error"), tr("Couldn't block this chef. Please try again."));
             }
           },
         },
@@ -189,9 +188,9 @@ export default function RecipeModal() {
 
   const handleMore = () => {
     Alert.alert(recipe?.title || "Recipe", undefined, [
-      { text: "Report Recipe", onPress: handleReport },
+      { text: tr("Report Recipe"), onPress: handleReport },
       { text: `Block ${recipe?.createdBy || "Chef"}`, style: "destructive", onPress: handleBlock },
-      { text: "Cancel", style: "cancel" },
+      { text: tr("Cancel"), style: "cancel" },
     ]);
   };
 
@@ -200,10 +199,10 @@ export default function RecipeModal() {
   };
 
   const handleDelete = () => {
-    Alert.alert("Delete recipe?", "This permanently removes the recipe for everyone.", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(tr("Delete recipe?"), tr("This permanently removes the recipe for everyone."), [
+      { text: tr("Cancel"), style: "cancel" },
       {
-        text: "Delete",
+        text: tr("Delete"),
         style: "destructive",
         onPress: async () => {
           setBusy("delete");
@@ -217,7 +216,7 @@ export default function RecipeModal() {
             else router.replace("/recipes" as any);
           } catch (err) {
             console.error("Delete failed:", err);
-            Alert.alert("Error", "Couldn't delete this recipe.");
+            Alert.alert(tr("Error"), tr("Couldn't delete this recipe."));
             setBusy(null);
           }
         },
@@ -242,7 +241,7 @@ export default function RecipeModal() {
       <View style={styles.loadingContainer}>
         <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
         <ActivityIndicator size="large" color="#f59e0b" />
-        <Text style={styles.loadingText}>Fetching recipe details...</Text>
+        <Text style={styles.loadingText}>{tr("Fetching recipe details...")}</Text>
       </View>
     );
   }
@@ -252,7 +251,7 @@ export default function RecipeModal() {
       <SafeAreaView style={styles.safeArea}>
         <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
         <View style={styles.topBar}>
-          <Pressable onPress={() => router.back()} style={styles.closeBtn} accessibilityLabel="Go back">
+          <Pressable onPress={() => router.back()} style={styles.closeBtn} accessibilityLabel={tr("Go back")}>
             <Ionicons name="chevron-back" size={20} color={tc("#f4f4f5")} />
           </Pressable>
         </View>
@@ -260,9 +259,9 @@ export default function RecipeModal() {
           <View style={styles.emptyIconBg}>
             <MaterialCommunityIcons name="silverware-fork-knife" size={24} color="#f59e0b" />
           </View>
-          <Text style={styles.emptyTitle}>Recipe Not Found</Text>
+          <Text style={styles.emptyTitle}>{tr("Recipe Not Found")}</Text>
           <Text style={styles.emptyText}>
-            This recipe may have been deleted or is currently unavailable.
+            {tr("This recipe may have been deleted or is currently unavailable.")}
           </Text>
         </View>
       </SafeAreaView>
@@ -278,7 +277,7 @@ export default function RecipeModal() {
         <Pressable
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/community" as any))}
           style={styles.closeBtn}
-          accessibilityLabel="Go back"
+          accessibilityLabel={tr("Go back")}
           hitSlop={6}
         >
           <Ionicons name="chevron-back" size={20} color={tc("#f4f4f5")} />
@@ -296,7 +295,7 @@ export default function RecipeModal() {
           <Pressable
             onPress={() => setShareModalVisible(true)}
             style={styles.closeBtn}
-            accessibilityLabel="Share recipe"
+            accessibilityLabel={tr("Share recipe")}
           >
             <Ionicons name="share-outline" size={17} color={tc("#f4f4f5")} />
           </Pressable>
@@ -304,7 +303,7 @@ export default function RecipeModal() {
             <Pressable
               onPress={handleMore}
               style={styles.closeBtn}
-              accessibilityLabel="More options"
+              accessibilityLabel={tr("More options")}
             >
               <Ionicons name="ellipsis-horizontal" size={18} color={tc("#f4f4f5")} />
             </Pressable>
@@ -364,7 +363,7 @@ export default function RecipeModal() {
           <Pressable
             style={styles.authorBadge}
             onPress={() => recipe.userId && router.push(`/chef/${recipe.userId}` as any)}
-            accessibilityLabel="View chef profile"
+            accessibilityLabel={tr("View chef profile")}
           >
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>
@@ -417,7 +416,7 @@ export default function RecipeModal() {
           <Pressable
             style={styles.iconAction}
             onPress={() => setShareModalVisible(true)}
-            accessibilityLabel="Share recipe"
+            accessibilityLabel={tr("Share recipe")}
           >
             <Ionicons name="share-outline" size={18} color="#f59e0b" />
           </Pressable>
@@ -427,7 +426,7 @@ export default function RecipeModal() {
                 style={styles.iconAction}
                 onPress={handleEdit}
                 disabled={!!busy}
-                accessibilityLabel="Edit recipe"
+                accessibilityLabel={tr("Edit recipe")}
               >
                 <FontAwesome name="pencil" size={15} color={tc("#f4f4f5")} />
               </Pressable>
@@ -435,7 +434,7 @@ export default function RecipeModal() {
                 style={[styles.iconAction, styles.iconActionDanger]}
                 onPress={handleDelete}
                 disabled={!!busy}
-                accessibilityLabel="Delete recipe"
+                accessibilityLabel={tr("Delete recipe")}
               >
                 {busy === "delete" ? (
                   <ActivityIndicator size="small" color="#ef4444" />
@@ -488,7 +487,7 @@ export default function RecipeModal() {
               ))}
             </View>
           ) : (
-            <Text style={styles.noDataText}>No ingredients listed.</Text>
+            <Text style={styles.noDataText}>{tr("No ingredients listed.")}</Text>
           )}
         </View>
 
