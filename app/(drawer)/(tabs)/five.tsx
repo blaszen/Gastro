@@ -17,7 +17,7 @@ import YoutubePlayer from "react-native-youtube-iframe";
 import { useRouter } from "expo-router";
 import TabHeader from "../../../components/TabHeader";
 import { SERIES, Video, thumbnailFor, useVideos } from "../../../lib/videos";
-import { useT } from "../../../lib/i18n";
+import { useT, useLang, tr } from "../../../lib/i18n";
 import { SUPPORT_EMAIL } from "../../../lib/appInfo";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../../lib/theme";
 
@@ -63,6 +63,7 @@ function VideoCard({ video, onPress, wide }: { video: Video; onPress: () => void
 }
 
 export default function VideosScreen() {
+  useLang();
   useThemeMode();
   const t = useT();
   const router = useRouter();
@@ -139,7 +140,7 @@ export default function VideosScreen() {
             <View style={styles.sheetHeader}>
               <Badge label={playing.label} />
               <View style={{ flex: 1 }} />
-              <Pressable onPress={() => setPlaying(null)} hitSlop={10} accessibilityLabel="Close video">
+              <Pressable onPress={() => setPlaying(null)} hitSlop={10} accessibilityLabel={tr("Close video")}>
                 <Text style={styles.done}>{t("common.done")}</Text>
               </Pressable>
             </View>

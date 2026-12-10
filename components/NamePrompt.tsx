@@ -5,6 +5,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { claimName, isNameTaken, nameProblem } from "../lib/names";
 import { themedStyles, tc, useThemeMode } from "../lib/theme";
+import { tr, useLang } from "../lib/i18n";
 
 /**
  * Asks a chef to pick a unique name when theirs was shared with someone who
@@ -57,7 +58,7 @@ export default function NamePrompt({ uid }: { uid?: string | null }) {
           <View style={styles.icon}>
             <FontAwesome name="id-badge" size={22} color="#f59e0b" />
           </View>
-          <Text style={styles.title}>Pick your chef name</Text>
+          <Text style={styles.title}>{tr("Pick your chef name")}</Text>
           <Text style={styles.body}>
             Every name on GASTRO is unique now so friends can find the right you.
             {current ? ` For now you're "${current}".` : ""}
@@ -69,7 +70,7 @@ export default function NamePrompt({ uid }: { uid?: string | null }) {
               setName(v);
               setError("");
             }}
-            placeholder="e.g. Josh B. or ChefJosh"
+            placeholder={tr("e.g. Josh B. or ChefJosh")}
             placeholderTextColor={tc("#71717a")}
             autoCapitalize="words"
             autoCorrect={false}
@@ -79,7 +80,7 @@ export default function NamePrompt({ uid }: { uid?: string | null }) {
           />
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Pressable style={[styles.primary, (!name.trim() || busy) && styles.disabled]} onPress={save} disabled={!name.trim() || busy}>
-            {busy ? <ActivityIndicator color="#111318" /> : <Text style={styles.primaryText}>Save Name</Text>}
+            {busy ? <ActivityIndicator color="#111318" /> : <Text style={styles.primaryText}>{tr("Save Name")}</Text>}
           </Pressable>
           <Pressable style={styles.secondary} onPress={() => setVisible(false)}>
             <Text style={styles.secondaryText}>Keep "{current}" for now</Text>

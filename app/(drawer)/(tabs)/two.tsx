@@ -30,6 +30,7 @@ import { useBlockedIds } from "../../../lib/moderation";
 import TabHeader from "../../../components/TabHeader";
 import RecipeImage from "../../../components/RecipeImage";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../../lib/theme";
+import { tr, useLang } from "../../../lib/i18n";
 
 const CATEGORIES = [
   { name: "Breakfast", icon: "coffee", type: "breakfast" },
@@ -44,6 +45,7 @@ const CATEGORIES = [
 type WebRecipe = { id: number; title: string; image?: string; readyInMinutes?: number; servings?: number };
 
 export default function DiscoverScreen() {
+  useLang();
   useThemeMode();
   const router = useRouter();
   const uid = auth.currentUser?.uid;
@@ -149,7 +151,7 @@ export default function DiscoverScreen() {
         favoriteIds.has(id)
       );
     } catch {
-      Alert.alert("Error", "Couldn't update your favorites. Please try again.");
+      Alert.alert(tr("Error"), tr("Couldn't update your favorites. Please try again."));
     }
   };
 
@@ -193,8 +195,8 @@ export default function DiscoverScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#f59e0b" />}
       >
         <TabHeader
-          title="Discover"
-          subtitle="Find your next dish"
+          title={tr("Discover")}
+          subtitle={tr("Find your next dish")}
           action={{
             icon: "bookmark-o",
             label: "Favorites",
@@ -206,7 +208,7 @@ export default function DiscoverScreen() {
         <View style={styles.searchContainer}>
           <FontAwesome name="search" size={14} color={tc("#71717a")} />
           <TextInput
-            placeholder="Recipes, ingredients or chefs…"
+            placeholder={tr("Recipes, ingredients or chefs…")}
             value={search}
             onChangeText={setSearch}
             onSubmitEditing={submitSearch}
@@ -216,7 +218,7 @@ export default function DiscoverScreen() {
             autoCorrect={false}
           />
           {(search.length > 0 || showingResults) && (
-            <Pressable onPress={clearSearch} hitSlop={10} accessibilityLabel="Clear search">
+            <Pressable onPress={clearSearch} hitSlop={10} accessibilityLabel={tr("Clear search")}>
               <FontAwesome name="times-circle" size={16} color={tc("#71717a")} />
             </Pressable>
           )}
@@ -242,7 +244,7 @@ export default function DiscoverScreen() {
                   size={12}
                   color={active ? tc("#0f1115") : tc("#a1a1aa")}
                 />
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{cat.name}</Text>
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{tr(cat.name)}</Text>
               </Pressable>
             );
           })}
@@ -254,7 +256,7 @@ export default function DiscoverScreen() {
             {activeTerm ? (
               <View style={styles.section}>
                 <SectionTitle
-                  title="From the Community"
+                  title={tr("From the Community")}
                   right={<Text style={styles.count}>{communityMatches.length}</Text>}
                 />
                 {communityMatches.length === 0 ? (
@@ -295,7 +297,7 @@ export default function DiscoverScreen() {
                   <Text style={styles.noticeText}>{webError}</Text>
                 </View>
               ) : webResults.length === 0 ? (
-                <Text style={styles.mutedPad}>No web recipes found. Try different keywords.</Text>
+                <Text style={styles.mutedPad}>{tr("No web recipes found. Try different keywords.")}</Text>
               ) : (
                 <>
                   <ScrollView
@@ -335,7 +337,7 @@ export default function DiscoverScreen() {
                       {webLoading ? (
                         <ActivityIndicator size="small" color="#f59e0b" />
                       ) : (
-                        <Text style={styles.moreText}>Load more</Text>
+                        <Text style={styles.moreText}>{tr("Load more")}</Text>
                       )}
                     </Pressable>
                   )}
@@ -347,12 +349,12 @@ export default function DiscoverScreen() {
           <>
             {/* Featured chefs */}
             <View style={styles.section}>
-              <SectionTitle title="Featured Chefs" />
+              <SectionTitle title={tr("Featured Chefs")} />
               {communityLoading ? (
                 <ActivityIndicator color="#f59e0b" style={{ marginVertical: 20 }} />
               ) : featuredChefs.length === 0 ? (
                 <Text style={styles.mutedPad}>
-                  Share a public recipe to become the first featured chef!
+                  {tr("Share a public recipe to become the first featured chef!")}
                 </Text>
               ) : (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
@@ -406,10 +408,10 @@ export default function DiscoverScreen() {
             {trending.length > 0 && (
               <View style={styles.section}>
                 <SectionTitle
-                  title="Trending in the Community"
+                  title={tr("Trending in the Community")}
                   right={
                     <Pressable onPress={() => router.push("/community" as any)} hitSlop={8}>
-                      <Text style={styles.link}>See all</Text>
+                      <Text style={styles.link}>{tr("See all")}</Text>
                     </Pressable>
                   }
                 />
@@ -440,11 +442,11 @@ export default function DiscoverScreen() {
 
             {/* Easy picks */}
             <View style={styles.section}>
-              <SectionTitle title="Quick & Easy" />
+              <SectionTitle title={tr("Quick & Easy")} />
               {easyLoading && easyRecipes.length === 0 ? (
                 <ActivityIndicator color="#f59e0b" style={{ marginVertical: 20 }} />
               ) : easyRecipes.length === 0 ? (
-                <Text style={styles.mutedPad}>Pull down to refresh ideas.</Text>
+                <Text style={styles.mutedPad}>{tr("Pull down to refresh ideas.")}</Text>
               ) : (
                 <View style={styles.listPad}>
                   {easyRecipes.map((r) => (

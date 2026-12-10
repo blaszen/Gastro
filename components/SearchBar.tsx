@@ -2,6 +2,7 @@ import React from "react";
 import { View, TextInput, Pressable } from "react-native";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { themedStyles, tc, useThemeMode } from "../lib/theme";
+import { tr, useLang } from "../lib/i18n";
 
 export default function SearchBar({
   value,
@@ -28,7 +29,7 @@ export default function SearchBar({
         clearButtonMode="never"
       />
       {value.length > 0 ? (
-        <Pressable onPress={() => onChangeText("")} hitSlop={10} accessibilityLabel="Clear search">
+        <Pressable onPress={() => onChangeText("")} hitSlop={10} accessibilityLabel={tr("Clear search")}>
           <FontAwesome name="times-circle" size={16} color={tc("#71717a")} />
         </Pressable>
       ) : null}

@@ -16,8 +16,10 @@ import { Feather } from "@expo/vector-icons";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { router, useLocalSearchParams } from "expo-router";
 import { auth } from "../../lib/firebase";
+import { tr, useLang } from "../../lib/i18n";
 
 export default function ForgotPassword() {
+  useLang();
   const params = useLocalSearchParams<{ email?: string }>();
   const [email, setEmail] = useState(typeof params.email === "string" ? params.email : "");
   const [error, setError] = useState("");
@@ -73,12 +75,12 @@ export default function ForgotPassword() {
             onPress={goBack}
             style={styles.backBtn}
             accessibilityRole="button"
-            accessibilityLabel="Back to sign in"
+            accessibilityLabel={tr("Back to sign in")}
             hitSlop={10}
           >
             <Feather name="chevron-left" size={20} color="#f8fafc" />
           </TouchableOpacity>
-          <Text style={styles.topTitle}>Reset Password</Text>
+          <Text style={styles.topTitle}>{tr("Reset Password")}</Text>
         </View>
 
         <ScrollView
@@ -92,7 +94,7 @@ export default function ForgotPassword() {
                 <View style={styles.iconCircle}>
                   <Feather name="mail" size={22} color="#f59e0b" />
                 </View>
-                <Text style={styles.formTitle}>Check your inbox</Text>
+                <Text style={styles.formTitle}>{tr("Check your inbox")}</Text>
                 <Text style={styles.bodyText}>
                   If an account exists for{" "}
                   <Text style={styles.emailText}>{email.trim()}</Text>, we've sent a
@@ -105,7 +107,7 @@ export default function ForgotPassword() {
                   style={styles.primaryButton}
                   onPress={() => router.replace("/auth/login")}
                 >
-                  <Text style={styles.primaryButtonText}>Back to Sign In</Text>
+                  <Text style={styles.primaryButtonText}>{tr("Back to Sign In")}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -113,20 +115,20 @@ export default function ForgotPassword() {
                   style={styles.secondaryButton}
                   onPress={() => setSent(false)}
                 >
-                  <Text style={styles.secondaryButtonText}>Use a different email</Text>
+                  <Text style={styles.secondaryButtonText}>{tr("Use a different email")}</Text>
                 </TouchableOpacity>
               </>
             ) : (
               <>
-                <Text style={styles.formTitle}>Forgot your password?</Text>
+                <Text style={styles.formTitle}>{tr("Forgot your password?")}</Text>
                 <Text style={styles.bodyText}>
-                  Enter your account email and we'll send you a link to set a new one.
+                  {tr("Enter your account email and we'll send you a link to set a new one.")}
                 </Text>
 
                 <View style={styles.inputWrapper}>
                   <Feather name="mail" size={18} color="#64748b" style={styles.inputIcon} />
                   <TextInput
-                    placeholder="Email address"
+                    placeholder={tr("Email address")}
                     placeholderTextColor="#64748b"
                     style={styles.input}
                     value={email}
@@ -157,7 +159,7 @@ export default function ForgotPassword() {
                   {loading ? (
                     <ActivityIndicator color="#0f172a" />
                   ) : (
-                    <Text style={styles.primaryButtonText}>Send Reset Link</Text>
+                    <Text style={styles.primaryButtonText}>{tr("Send Reset Link")}</Text>
                   )}
                 </TouchableOpacity>
               </>

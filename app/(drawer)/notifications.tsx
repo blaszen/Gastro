@@ -32,6 +32,7 @@ import {
 } from "../../lib/notifications";
 import { useBlockedIds } from "../../lib/moderation";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
+import { tr, useLang } from "../../lib/i18n";
 
 const timeAgo = (d: Date | null) => {
   if (!d) return "Just now";
@@ -56,6 +57,7 @@ interface FriendRequest {
 }
 
 export default function NotificationsModalScreen() {
+  useLang();
   useThemeMode();
   const router = useRouter();
   const auth = getAuth();
@@ -197,13 +199,12 @@ export default function NotificationsModalScreen() {
       );
       await deleteDoc(requestDocRef);
 
-      Alert.alert(
-        "Connected!",
+      Alert.alert(tr("Connected!"),
         `You and ${request.fromName || request.fromEmail} are now connected.`
       );
     } catch (err) {
       console.error("Error accepting request:", err);
-      Alert.alert("Error", "Could not accept request. Please try again.");
+      Alert.alert(tr("Error"), tr("Could not accept request. Please try again."));
     } finally {
       setActionLoadingId(null);
     }
@@ -225,7 +226,7 @@ export default function NotificationsModalScreen() {
       await deleteDoc(requestDocRef);
     } catch (err) {
       console.error("Error declining request:", err);
-      Alert.alert("Error", "Could not decline request.");
+      Alert.alert(tr("Error"), tr("Could not decline request."));
     } finally {
       setActionLoadingId(null);
     }
@@ -234,7 +235,7 @@ export default function NotificationsModalScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
-      <ScreenHeader title="Notifications" subtitle="Recipes & friend requests" />
+      <ScreenHeader title={tr("Notifications")} subtitle={tr("Recipes & friend requests")} />
       <View style={styles.container}>
 
         {/* Tab Switcher */}
@@ -269,9 +270,9 @@ export default function NotificationsModalScreen() {
                   <View style={styles.emptyIconCircle}>
                     <MaterialCommunityIcons name="silverware-fork-knife" size={30} color="#71717a" />
                   </View>
-                  <Text style={styles.emptyTitle}>No activity yet</Text>
+                  <Text style={styles.emptyTitle}>{tr("No activity yet")}</Text>
                   <Text style={styles.emptySubtitle}>
-                    New recipes from you and the community will show up here.
+                    {tr("New recipes from you and the community will show up here.")}
                   </Text>
                 </View>
               }
@@ -293,9 +294,9 @@ export default function NotificationsModalScreen() {
                 color="#71717a"
               />
             </View>
-            <Text style={styles.emptyTitle}>All Caught Up</Text>
+            <Text style={styles.emptyTitle}>{tr("All Caught Up")}</Text>
             <Text style={styles.emptySubtitle}>
-              You have no pending friend requests right now.
+              {tr("You have no pending friend requests right now.")}
             </Text>
           </View>
         ) : (
@@ -318,7 +319,7 @@ export default function NotificationsModalScreen() {
                     {item.fromName || "Chef"}
                   </Text>
                   <Text style={styles.chefEmail}>{item.fromEmail}</Text>
-                  <Text style={styles.requestTime}>Wants to connect with you</Text>
+                  <Text style={styles.requestTime}>{tr("Wants to connect with you")}</Text>
                 </View>
 
                 {actionLoadingId === item.id ? (

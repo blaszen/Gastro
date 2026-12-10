@@ -11,6 +11,7 @@ import { useProfiles } from "../lib/community";
 import { useBlockedIds } from "../lib/moderation";
 import { ShareableRecipe, copyRecipe, recipeCaption, shareRecipe } from "../lib/recipeShare";
 import { themedStyles, tc, useThemeMode } from "../lib/theme";
+import { tr, useLang } from "../lib/i18n";
 
 type Target = { key: string; kind: "group" | "friend"; id: string; name: string; photo?: string; sub: string };
 
@@ -83,7 +84,7 @@ export default function ShareRecipeModal({
       setSent((s) => ({ ...s, [t.key]: threadId }));
     } catch (err) {
       console.error("Share in app failed:", err);
-      Alert.alert("Not sent", "Couldn't send the recipe. Please try again.");
+      Alert.alert(tr("Not sent"), tr("Couldn't send the recipe. Please try again."));
     } finally {
       setBusy(null);
     }
@@ -102,7 +103,7 @@ export default function ShareRecipeModal({
         // Instagram ignores shared text, so put the caption on the clipboard.
         await Clipboard.setStringAsync(recipeCaption(recipe));
         await shareRecipe(recipe, false);
-        Alert.alert("Caption copied", "Paste it into your Instagram post or story.");
+        Alert.alert(tr("Caption copied"), tr("Paste it into your Instagram post or story."));
       } else {
         await shareRecipe(recipe, true);
       }
@@ -136,12 +137,12 @@ export default function ShareRecipeModal({
           <View style={styles.grabber} />
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.title}>Share Recipe</Text>
+              <Text style={styles.title}>{tr("Share Recipe")}</Text>
               <Text style={styles.subtitle} numberOfLines={1}>
                 {recipe.title}
               </Text>
             </View>
-            <Pressable onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close" hitSlop={8}>
+            <Pressable onPress={onClose} style={styles.closeBtn} accessibilityLabel={tr("Close")} hitSlop={8}>
               <FontAwesome name="times" size={16} color={tc("#a1a1aa")} />
             </Pressable>
           </View>
@@ -149,12 +150,12 @@ export default function ShareRecipeModal({
           <View style={styles.outRow}>
             <OutsideButton
               mode="share"
-              label="Share…"
+              label={tr("Share…")}
               icon={<FontAwesome name="share-square-o" size={20} color="#f59e0b" />}
             />
             <OutsideButton
               mode="instagram"
-              label="Instagram"
+              label={tr("Instagram")}
               icon={<FontAwesome name="instagram" size={22} color="#f59e0b" />}
             />
             <OutsideButton
@@ -166,12 +167,12 @@ export default function ShareRecipeModal({
             />
           </View>
           <Text style={styles.hint}>
-            Share sends the photo with the full recipe to Messages, WhatsApp, Notes, email and more.
+            {tr("Share sends the photo with the full recipe to Messages, WhatsApp, Notes, email and more.")}
           </Text>
 
-          <Text style={styles.section}>SEND IN GASTRO</Text>
+          <Text style={styles.section}>{tr("SEND IN GASTRO")}</Text>
           {targets.length === 0 ? (
-            <Text style={styles.empty}>Add friends or start a group in Messages to send recipes in the app.</Text>
+            <Text style={styles.empty}>{tr("Add friends or start a group in Messages to send recipes in the app.")}</Text>
           ) : (
             <FlatList
               data={targets}
@@ -204,12 +205,12 @@ export default function ShareRecipeModal({
                       <ActivityIndicator color="#f59e0b" />
                     ) : isSent ? (
                       <View style={styles.sentBtn}>
-                        <Text style={styles.sentText}>Open chat</Text>
+                        <Text style={styles.sentText}>{tr("Open chat")}</Text>
                       </View>
                     ) : (
                       <View style={styles.sendBtn}>
                         <FontAwesome name="paper-plane" size={11} color="#111318" />
-                        <Text style={styles.sendText}>Send</Text>
+                        <Text style={styles.sendText}>{tr("Send")}</Text>
                       </View>
                     )}
                   </Pressable>

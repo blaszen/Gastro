@@ -5,7 +5,7 @@ import {
   ThemeProvider,
 } from "@react-navigation/native";
 import { useFonts } from "expo-font";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState, useRef } from "react";
 import { View, Text, StyleSheet, Animated, Image } from "react-native";
@@ -15,6 +15,8 @@ import { auth } from "../lib/firebase";
 import { syncPublicProfile } from "../lib/social";
 import { trackAppOpen } from "../lib/review";
 import { useUserStore } from "../store/userStore";
+import { languageReady, hasChosenLanguage } from "../lib/i18n";
+import { needsEmailVerification } from "../lib/authGate";
 import { GluestackUIProvider } from "@gluestack-ui/themed";
 import "@/global.css";
 
@@ -44,6 +46,10 @@ function RootNav({ fontsLoaded }: { fontsLoaded: boolean }) {
   const { mode } = useThemeMode();
   const router = useRouter();
   const setUser = useUserStore((s) => s.setUser);
+  const segments = useSegments();
+  const segmentsRef = useRef<string[]>(segments);
+  segmentsRef.current = segments;
+  const routedOnce = useRef(false);
 
   // Custom GASTRO Splash Animation State
   const [isAuthReady, setIsAuthReady] = useState(false);
@@ -81,10 +87,25 @@ function RootNav({ fontsLoaded }: { fontsLoaded: boolean }) {
         await SplashScreen.hideAsync();
       }
 
+      // Language first (before sign-in), so the whole app speaks it.
+      await languageReady.catch(() => {});
+      const chosen = await hasChosenLanguage().catch(() => true);
+
       // Small delay to allow the custom brand animation to shine
       setTimeout(() => {
-        if (!u) {
+        // Signed out while already on a sign-in screen (e.g. "use a different
+        // email" or picking a language): stay where they are.
+        const onAuthScreen =
+          routedOnce.current && segmentsRef.current[0] === "auth" && segmentsRef.current[1] !== "verify-email";
+        routedOnce.current = true;
+        if (!u && onAuthScreen) {
+          // no-op
+        } else if (!chosen && !u) {
+          router.replace("/auth/language");
+        } else if (!u) {
           router.replace("/auth/login");
+        } else if (needsEmailVerification(u)) {
+          router.replace("/auth/verify-email");
         } else {
           router.replace("/(drawer)");
         }
@@ -113,6 +134,8 @@ function RootNav({ fontsLoaded }: { fontsLoaded: boolean }) {
             <Stack.Screen name="auth/login" />
             <Stack.Screen name="auth/register" />
             <Stack.Screen name="auth/forgot-password" />
+            <Stack.Screen name="auth/language" />
+            <Stack.Screen name="auth/verify-email" options={{ gestureEnabled: false }} />
 
             {/* Fallback screen */}
             <Stack.Screen name="+not-found" options={{ title: "Oops!" }} />

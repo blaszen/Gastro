@@ -26,8 +26,10 @@ import { uploadImageAsync } from "../../../lib/uploadImage";
 import TabHeader from "../../../components/TabHeader";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../../lib/theme";
 import { generateRecipe, generateRecipePhoto, stepsToText, PROMPT_IDEAS } from "../../../lib/aiRecipe";
+import { tr, useLang } from "../../../lib/i18n";
 
 export default function TabThreeScreen() {
+  useLang();
   useThemeMode();
   const router = useRouter();
   const { editId } = useLocalSearchParams<{ editId?: string }>();
@@ -53,7 +55,7 @@ export default function TabThreeScreen() {
   // AI food photo for the current draft (also happens automatically on save).
   const makePhoto = async (t: string, ingr: string[], quiet = false) => {
     if (photoLoading || t.trim().length < 2) {
-      if (!quiet) Alert.alert("Add a title first", "Give your recipe a name so the AI knows what to photograph.");
+      if (!quiet) Alert.alert(tr("Add a title first"), tr("Give your recipe a name so the AI knows what to photograph."));
       return;
     }
     setPhotoLoading(true);
@@ -62,7 +64,7 @@ export default function TabThreeScreen() {
       // Keep a photo the cook picked while we were working.
       setImageUrl((cur) => (cur.trim() ? cur : url));
     } catch (err: any) {
-      if (!quiet) Alert.alert("Couldn't make a photo", err?.message || "Please try again.");
+      if (!quiet) Alert.alert(tr("Couldn't make a photo"), err?.message || "Please try again.");
     } finally {
       setPhotoLoading(false);
     }
@@ -84,22 +86,21 @@ export default function TabThreeScreen() {
         setAiGenerated(true);
         setAiRemaining(r.remaining);
         if (!imageUrl.trim()) makePhoto(r.title, r.ingredients, true);
-        Alert.alert(
-          "Recipe ready ✨",
+        Alert.alert(tr("Recipe ready ✨"),
           imageUrl.trim()
             ? "Review and tweak it below, then save it to My Recipes."
             : "We're plating a photo for it now. Review and tweak the recipe below, then save it."
         );
       } catch (err: any) {
-        Alert.alert("Couldn't generate", err?.message || "Please try again.");
+        Alert.alert(tr("Couldn't generate"), err?.message || "Please try again.");
       } finally {
         setAiLoading(false);
       }
     };
     if (hasContent) {
-      Alert.alert("Replace your draft?", "The generated recipe will replace what's in the form.", [
-        { text: "Cancel", style: "cancel" },
-        { text: "Replace", onPress: go },
+      Alert.alert(tr("Replace your draft?"), tr("The generated recipe will replace what's in the form."), [
+        { text: tr("Cancel"), style: "cancel" },
+        { text: tr("Replace"), onPress: go },
       ]);
     } else go();
   };
@@ -114,7 +115,7 @@ export default function TabThreeScreen() {
         if (cancelled) return;
         const r: any = snap.data();
         if (!snap.exists() || r?.userId !== auth.currentUser?.uid) {
-          Alert.alert("Can't edit", "This recipe doesn't exist or isn't yours.");
+          Alert.alert(tr("Can't edit"), tr("This recipe doesn't exist or isn't yours."));
           router.setParams({ editId: "" });
           return;
         }
@@ -130,7 +131,7 @@ export default function TabThreeScreen() {
       })
       .catch((err) => {
         console.error("Failed to load recipe for editing:", err);
-        Alert.alert("Error", "Couldn't load this recipe.");
+        Alert.alert(tr("Error"), tr("Couldn't load this recipe."));
       })
       .finally(() => !cancelled && setLoadingRecipe(false));
     return () => {
@@ -147,9 +148,7 @@ export default function TabThreeScreen() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
 
     if (status !== "granted") {
-      Alert.alert(
-        "Permission Denied",
-        "Sorry, we need camera roll permissions to make this work!"
+      Alert.alert(tr("Permission Denied"), tr("Sorry, we need camera roll permissions to make this work!")
       );
       return;
     }
@@ -169,27 +168,27 @@ export default function TabThreeScreen() {
   const handleSubmit = async () => {
     const user = auth.currentUser;
     if (!user) {
-      Alert.alert("Authentication Error", "You must be logged in to save recipes.");
+      Alert.alert(tr("Authentication Error"), tr("You must be logged in to save recipes."));
       return;
     }
 
     if (!title.trim() || !ingredients.trim() || !instructions.trim()) {
-      Alert.alert("Missing Details", "Please fill in all required fields.");
+      Alert.alert(tr("Missing Details"), tr("Please fill in all required fields."));
       return;
     }
     if (title.trim().length > 200) {
-      Alert.alert("Title too long", "Please keep the title under 200 characters.");
+      Alert.alert(tr("Title too long"), tr("Please keep the title under 200 characters."));
       return;
     }
     if (!isClean([title, ingredients, instructions].join(" \n "))) {
-      Alert.alert("Keep it kitchen-friendly", KITCHEN_FRIENDLY_MESSAGE);
+      Alert.alert(tr("Keep it kitchen-friendly"), KITCHEN_FRIENDLY_MESSAGE);
       return;
     }
     const prepMinutes = prepTime.trim() ? parseInt(prepTime, 10) : null;
     const servingCount = servings.trim() ? parseInt(servings, 10) : null;
     if ((prepMinutes !== null && (isNaN(prepMinutes) || prepMinutes <= 0 || prepMinutes > 10000)) ||
         (servingCount !== null && (isNaN(servingCount) || servingCount <= 0 || servingCount > 500))) {
-      Alert.alert("Check the numbers", "Prep time and servings should be whole numbers.");
+      Alert.alert(tr("Check the numbers"), tr("Prep time and servings should be whole numbers."));
       return;
     }
 
@@ -205,8 +204,7 @@ export default function TabThreeScreen() {
         );
       } catch (err: any) {
         console.error("Image upload failed:", err);
-        Alert.alert(
-          "Photo upload failed",
+        Alert.alert(tr("Photo upload failed"),
           err?.message?.includes("too large")
             ? err.message
             : "We couldn't upload your photo. Please try again."
@@ -238,7 +236,7 @@ export default function TabThreeScreen() {
         await updateDoc(doc(db, "recipes", editId!), recipeData);
         const id = editId!;
         exitEditing();
-        Alert.alert("Recipe updated", "Your changes have been saved.");
+        Alert.alert(tr("Recipe updated"), tr("Your changes have been saved."));
         router.push(`/recipe/${id}` as any);
       } else {
         const ref = await addDoc(collection(db, "recipes"), {
@@ -247,20 +245,19 @@ export default function TabThreeScreen() {
         });
         resetForm();
         noteHappyMoment();
-        Alert.alert(
-          "Recipe saved",
+        Alert.alert(tr("Recipe saved"),
           isPublic
             ? "Your recipe is live in the Community Feed."
             : "Your recipe was saved privately to your account.",
           [
-            { text: "Done", style: "cancel" },
-            { text: "View Recipe", onPress: () => router.push(`/recipe/${ref.id}` as any) },
+            { text: tr("Done"), style: "cancel" },
+            { text: tr("View Recipe"), onPress: () => router.push(`/recipe/${ref.id}` as any) },
           ]
         );
       }
     } catch (err) {
       console.error(err);
-      Alert.alert("Error", "Could not save your recipe. Please try again.");
+      Alert.alert(tr("Error"), tr("Could not save your recipe. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -298,7 +295,7 @@ export default function TabThreeScreen() {
             {isEditing ? (
               <Pressable onPress={exitEditing} style={styles.cancelEdit} hitSlop={8}>
                 <FontAwesome name="times" size={12} color={tc("#a1a1aa")} />
-                <Text style={styles.cancelEditText}>Cancel editing</Text>
+                <Text style={styles.cancelEditText}>{tr("Cancel editing")}</Text>
               </Pressable>
             ) : null}
 
@@ -314,7 +311,7 @@ export default function TabThreeScreen() {
                     <MaterialCommunityIcons name="creation" size={18} color="#f59e0b" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.aiTitle}>Generate with AI</Text>
+                    <Text style={styles.aiTitle}>{tr("Generate with AI")}</Text>
                     <Text style={styles.aiSub}>
                       Describe a dish, a diet or what's in your fridge
                       {aiRemaining !== null ? ` · ${aiRemaining} left today` : ""}
@@ -323,7 +320,7 @@ export default function TabThreeScreen() {
                 </View>
                 <TextInput
                   style={styles.aiInput}
-                  placeholder="e.g. Spicy salmon tacos for 2, under 30 minutes"
+                  placeholder={tr("e.g. Spicy salmon tacos for 2, under 30 minutes")}
                   placeholderTextColor={tc("#71717a")}
                   value={aiPrompt}
                   onChangeText={setAiPrompt}
@@ -346,16 +343,16 @@ export default function TabThreeScreen() {
                   {aiLoading ? (
                     <>
                       <ActivityIndicator color={tc("#0f1115")} />
-                      <Text style={styles.aiButtonText}>Cooking up your recipe…</Text>
+                      <Text style={styles.aiButtonText}>{tr("Cooking up your recipe…")}</Text>
                     </>
                   ) : (
                     <>
                       <MaterialCommunityIcons name="creation" size={16} color={tc("#0f1115")} />
-                      <Text style={styles.aiButtonText}>Generate Recipe</Text>
+                      <Text style={styles.aiButtonText}>{tr("Generate Recipe")}</Text>
                     </>
                   )}
                 </Pressable>
-                <Text style={styles.aiNote}>AI can make mistakes. Check ingredients, allergens and cooking temperatures.</Text>
+                <Text style={styles.aiNote}>{tr("AI can make mistakes. Check ingredients, allergens and cooking temperatures.")}</Text>
               </View>
             ) : null}
 
@@ -369,13 +366,13 @@ export default function TabThreeScreen() {
                   />
                   <View style={styles.changeBadge}>
                     <FontAwesome name="pencil" size={12} color="#111318" />
-                    <Text style={styles.changeBadgeText}>Change</Text>
+                    <Text style={styles.changeBadgeText}>{tr("Change")}</Text>
                   </View>
                   <Pressable
                     style={styles.removeBadge}
                     onPress={() => setImageUrl("")}
                     hitSlop={8}
-                    accessibilityLabel="Remove photo"
+                    accessibilityLabel={tr("Remove photo")}
                   >
                     <FontAwesome name="trash" size={12} color={tc("#f4f4f5")} />
                   </Pressable>
@@ -383,12 +380,12 @@ export default function TabThreeScreen() {
               ) : photoLoading ? (
                 <View style={styles.imagePlaceholder}>
                   <ActivityIndicator color="#f59e0b" />
-                  <Text style={styles.imagePlaceholderText}>Plating an AI photo…</Text>
+                  <Text style={styles.imagePlaceholderText}>{tr("Plating an AI photo…")}</Text>
                 </View>
               ) : (
                 <View style={styles.imagePlaceholder}>
                   <FontAwesome name="camera" size={18} color="#f59e0b" />
-                  <Text style={styles.imagePlaceholderText}>Add a Photo from Library</Text>
+                  <Text style={styles.imagePlaceholderText}>{tr("Add a Photo from Library")}</Text>
                 </View>
               )}
             </Pressable>
@@ -403,11 +400,11 @@ export default function TabThreeScreen() {
                 }
               >
                 <MaterialCommunityIcons name="creation" size={16} color="#f59e0b" />
-                <Text style={styles.aiPhotoButtonText}>Or make an AI photo</Text>
+                <Text style={styles.aiPhotoButtonText}>{tr("Or make an AI photo")}</Text>
               </Pressable>
             ) : null}
             {!imageUrl.trim() && !photoLoading ? (
-              <Text style={styles.photoHint}>No photo? We'll add an AI photo automatically when you save.</Text>
+              <Text style={styles.photoHint}>{tr("No photo? We'll add an AI photo automatically when you save.")}</Text>
             ) : null}
 
             {/* Visibility Switch */}
@@ -430,7 +427,7 @@ export default function TabThreeScreen() {
                 </Text>
               </View>
               <Switch
-                accessibilityLabel="Private recipe"
+                accessibilityLabel={tr("Private recipe")}
                 trackColor={{ false: tc("#27272a"), true: "#f59e0b" }}
                 thumbColor={isPublic ? "#71717a" : tc("#0f1115")}
                 ios_backgroundColor={tc("#27272a")}
@@ -447,7 +444,7 @@ export default function TabThreeScreen() {
                 </Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="e.g. Classic Creamy Carbonara"
+                  placeholder={tr("e.g. Classic Creamy Carbonara")}
                   placeholderTextColor="#71717a"
                   value={title}
                   onChangeText={setTitle}
@@ -457,7 +454,7 @@ export default function TabThreeScreen() {
 
               <View style={styles.rowInputs}>
                 <View style={[styles.inputGroup, { flex: 1 }]}>
-                  <Text style={styles.label}>Prep time (min)</Text>
+                  <Text style={styles.label}>{tr("Prep time (min)")}</Text>
                   <TextInput
                     style={styles.input}
                     placeholder="30"
@@ -469,7 +466,7 @@ export default function TabThreeScreen() {
                   />
                 </View>
                 <View style={[styles.inputGroup, { flex: 1 }]}>
-                  <Text style={styles.label}>Servings</Text>
+                  <Text style={styles.label}>{tr("Servings")}</Text>
                   <TextInput
                     style={styles.input}
                     placeholder="4"
@@ -487,7 +484,7 @@ export default function TabThreeScreen() {
                   <Text style={styles.label}>
                     Ingredients <Text style={styles.required}>*</Text>
                   </Text>
-                  <Text style={styles.subLabel}>New line per item</Text>
+                  <Text style={styles.subLabel}>{tr("New line per item")}</Text>
                 </View>
                 <TextInput
                   style={[styles.input, styles.textAreaSmall]}
@@ -506,7 +503,7 @@ export default function TabThreeScreen() {
                 </Text>
                 <TextInput
                   style={[styles.input, styles.textAreaLarge]}
-                  placeholder="Step-by-step preparation and cooking instructions..."
+                  placeholder={tr("Step-by-step preparation and cooking instructions...")}
                   placeholderTextColor="#71717a"
                   value={instructions}
                   onChangeText={setInstructions}

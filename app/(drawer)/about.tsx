@@ -15,6 +15,7 @@ import { useRouter } from "expo-router";
 import ScreenHeader from "../../components/ScreenHeader";
 import { SUPPORT_EMAIL } from "../../lib/appInfo";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
+import { tr, useLang } from "../../lib/i18n";
 
 const FEATURES: { icon: any; title: string; body: string }[] = [
   { icon: "pencil", title: "Create & share recipes", body: "Publish to the Community Feed or keep recipes private." },
@@ -24,6 +25,7 @@ const FEATURES: { icon: any; title: string; body: string }[] = [
 ];
 
 export default function AboutScreen() {
+  useLang();
   useThemeMode();
   const router = useRouter();
   const version = Constants.expoConfig?.version ?? "1.0.0";
@@ -31,14 +33,14 @@ export default function AboutScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
-      <ScreenHeader title="About" />
+      <ScreenHeader title={tr("About")} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
           <View style={styles.logo}>
             <FontAwesome name="cutlery" size={26} color="#f59e0b" />
           </View>
-          <Text style={styles.brand}>GASTRO</Text>
-          <Text style={styles.tagline}>Your community kitchen companion</Text>
+          <Text style={styles.brand}>{tr("GASTRO")}</Text>
+          <Text style={styles.tagline}>{tr("Your community kitchen companion")}</Text>
           <Text style={styles.version}>Version {version}</Text>
         </View>
 
@@ -49,28 +51,28 @@ export default function AboutScreen() {
                 <FontAwesome name={f.icon} size={14} color="#f59e0b" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.featureTitle}>{f.title}</Text>
-                <Text style={styles.featureBody}>{f.body}</Text>
+                <Text style={styles.featureTitle}>{tr(f.title)}</Text>
+                <Text style={styles.featureBody}>{tr(f.body)}</Text>
               </View>
             </View>
           ))}
         </View>
 
         <Text style={styles.credit}>
-          Recipe search powered by Spoonacular. Accounts and data powered by Firebase.
+          {tr("Recipe search powered by Spoonacular. Accounts and data powered by Firebase.")}
         </Text>
 
         <View style={styles.links}>
           <Pressable onPress={() => router.push({ pathname: "/legal", params: { doc: "privacy" } } as any)}>
-            <Text style={styles.link}>Privacy Policy</Text>
+            <Text style={styles.link}>{tr("Privacy Policy")}</Text>
           </Pressable>
           <Text style={styles.dot}>·</Text>
           <Pressable onPress={() => router.push({ pathname: "/legal", params: { doc: "terms" } } as any)}>
-            <Text style={styles.link}>Terms of Service</Text>
+            <Text style={styles.link}>{tr("Terms of Service")}</Text>
           </Pressable>
           <Text style={styles.dot}>·</Text>
           <Pressable onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`).catch(() => {})}>
-            <Text style={styles.link}>Contact</Text>
+            <Text style={styles.link}>{tr("Contact")}</Text>
           </Pressable>
         </View>
 

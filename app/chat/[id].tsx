@@ -45,6 +45,7 @@ import { useProfiles } from "../../lib/community";
 import GroupModal from "../../components/GroupModal";
 import { KITCHEN_FRIENDLY_MESSAGE, isClean, maskBadWords } from "../../lib/contentFilter";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
+import { tr, useLang } from "../../lib/i18n";
 
 interface Message {
   id: string;
@@ -63,6 +64,7 @@ interface ParticipantInfo {
 }
 
 export default function ChatScreen() {
+  useLang();
   useThemeMode();
   const { id: threadId } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -180,7 +182,7 @@ export default function ChatScreen() {
     } catch (err) {
       console.error("Error sending message:", err);
       setInputText(trimmed);
-      Alert.alert("Not sent", "Your message couldn't be sent. Please try again.");
+      Alert.alert(tr("Not sent"), tr("Your message couldn't be sent. Please try again."));
     }
   };
 
@@ -215,7 +217,7 @@ export default function ChatScreen() {
               <View style={styles.recipeCardHeader}>
                 <View style={styles.recipeBadge}>
                   <FontAwesome name="cutlery" size={12} color="#f59e0b" />
-                  <Text style={styles.recipeBadgeText}>Shared Recipe</Text>
+                  <Text style={styles.recipeBadgeText}>{tr("Shared Recipe")}</Text>
                 </View>
               </View>
               <Text style={styles.recipeTitle}>
@@ -230,7 +232,7 @@ export default function ChatScreen() {
                     router.push((/^\d+$/.test(rid) ? `/spoon/${rid}` : `/recipe/${rid}`) as any);
                   }}
                 >
-                  <Text style={styles.viewRecipeBtnText}>Open Recipe</Text>
+                  <Text style={styles.viewRecipeBtnText}>{tr("Open Recipe")}</Text>
                   <FontAwesome name="chevron-right" size={10} color={tc("#0f1115")} />
                 </Pressable>
               )}
@@ -262,12 +264,12 @@ export default function ChatScreen() {
 
       {/* Header: back on the left, who you're chatting with on the right */}
       <View style={styles.header}>
-        <Pressable style={styles.backBtn} onPress={() => router.back()} accessibilityLabel="Go back" hitSlop={8}>
+        <Pressable style={styles.backBtn} onPress={() => router.back()} accessibilityLabel={tr("Go back")} hitSlop={8}>
           <FontAwesome name="chevron-left" size={16} color="#f59e0b" />
         </Pressable>
 
         {isGroup ? (
-          <Pressable style={styles.headerRight} onPress={() => setInfoOpen(true)} accessibilityLabel="Group info">
+          <Pressable style={styles.headerRight} onPress={() => setInfoOpen(true)} accessibilityLabel={tr("Group info")}>
             <View style={styles.headerInfo}>
               <Text style={styles.headerName} numberOfLines={1}>
                 {group?.name || "Group"}
@@ -287,13 +289,13 @@ export default function ChatScreen() {
             const other = threadId ? String(threadId).split("_").find((u) => u !== currentUser?.uid) : null;
             if (other) router.push(`/chef/${other}` as any);
           }}
-          accessibilityLabel="View profile"
+          accessibilityLabel={tr("View profile")}
         >
           <View style={styles.headerInfo}>
             <Text style={styles.headerName} numberOfLines={1}>
               {otherUser?.displayName || "Chef"}
             </Text>
-            <Text style={styles.headerSubtitle}>View profile</Text>
+            <Text style={styles.headerSubtitle}>{tr("View profile")}</Text>
           </View>
           {otherUser?.photoURL?.startsWith("http") ? (
             <Image source={{ uri: otherUser.photoURL }} style={styles.avatar} />
@@ -336,13 +338,13 @@ export default function ChatScreen() {
         {/* Bottom Input Field */}
         {removed ? (
           <View style={styles.removedBar}>
-            <Text style={styles.removedText}>You're no longer in this group.</Text>
+            <Text style={styles.removedText}>{tr("You're no longer in this group.")}</Text>
           </View>
         ) : (
         <View style={styles.inputContainer}>
           <TextInput
             style={styles.input}
-            placeholder="Type a message..."
+            placeholder={tr("Type a message...")}
             placeholderTextColor={tc("#71717a")}
             value={inputText}
             onChangeText={setInputText}
@@ -366,7 +368,7 @@ export default function ChatScreen() {
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle} numberOfLines={1}>{group.name || "Group"}</Text>
               <Pressable onPress={() => setInfoOpen(false)} hitSlop={10}>
-                <Text style={styles.sheetDone}>Done</Text>
+                <Text style={styles.sheetDone}>{tr("Done")}</Text>
               </Pressable>
             </View>
             <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
@@ -377,19 +379,19 @@ export default function ChatScreen() {
                     onPress={() =>
                       Alert.prompt("Rename group", undefined, (v) => {
                         if (!v?.trim()) return;
-                        if (!isClean(v)) return Alert.alert("Keep it kitchen-friendly", KITCHEN_FRIENDLY_MESSAGE);
+                        if (!isClean(v)) return Alert.alert(tr("Keep it kitchen-friendly"), KITCHEN_FRIENDLY_MESSAGE);
                         renameGroup(group.id, v).catch(() => {});
                       }, "plain-text", group.name)
                     }
                   >
                     <FontAwesome name="pencil" size={14} color="#f59e0b" />
-                    <Text style={styles.sheetActionText}>Rename</Text>
+                    <Text style={styles.sheetActionText}>{tr("Rename")}</Text>
                   </Pressable>
                 ) : null}
                 {isAdmin ? (
                   <Pressable style={styles.sheetAction} onPress={() => setAddOpen(true)}>
                     <FontAwesome name="user-plus" size={14} color="#f59e0b" />
-                    <Text style={styles.sheetActionText}>Add members</Text>
+                    <Text style={styles.sheetActionText}>{tr("Add members")}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -402,16 +404,16 @@ export default function ChatScreen() {
                   onPress={() => {
                     if (uid === currentUser?.uid) return;
                     const opts: any[] = [
-                      { text: "View Profile", onPress: () => { setInfoOpen(false); router.push(`/chef/${uid}` as any); } },
+                      { text: tr("View Profile"), onPress: () => { setInfoOpen(false); router.push(`/chef/${uid}` as any); } },
                     ];
                     if (isAdmin) {
                       opts.push({
-                        text: "Remove from group",
+                        text: tr("Remove from group"),
                         style: "destructive",
-                        onPress: () => removeGroupMember(group.id, uid).catch(() => Alert.alert("Couldn't remove", "Please try again.")),
+                        onPress: () => removeGroupMember(group.id, uid).catch(() => Alert.alert(tr("Couldn't remove"), tr("Please try again."))),
                       });
                     }
-                    opts.push({ text: "Cancel", style: "cancel" });
+                    opts.push({ text: tr("Cancel"), style: "cancel" });
                     Alert.alert(memberName(uid), undefined, opts);
                   }}
                 >
@@ -426,17 +428,17 @@ export default function ChatScreen() {
                     {memberName(uid)}
                     {uid === currentUser?.uid ? "  (you)" : ""}
                   </Text>
-                  {uid === group.createdBy ? <Text style={styles.adminTag}>Admin</Text> : null}
+                  {uid === group.createdBy ? <Text style={styles.adminTag}>{tr("Admin")}</Text> : null}
                 </Pressable>
               ))}
 
               <Pressable
                 style={styles.leaveBtn}
                 onPress={() =>
-                  Alert.alert("Leave group?", "You'll stop getting messages from this group.", [
-                    { text: "Cancel", style: "cancel" },
+                  Alert.alert(tr("Leave group?"), tr("You'll stop getting messages from this group."), [
+                    { text: tr("Cancel"), style: "cancel" },
                     {
-                      text: "Leave",
+                      text: tr("Leave"),
                       style: "destructive",
                       onPress: async () => {
                         try {
@@ -444,7 +446,7 @@ export default function ChatScreen() {
                           setInfoOpen(false);
                           router.back();
                         } catch {
-                          Alert.alert("Couldn't leave", "Please try again.");
+                          Alert.alert(tr("Couldn't leave"), tr("Please try again."));
                         }
                       },
                     },
@@ -452,7 +454,7 @@ export default function ChatScreen() {
                 }
               >
                 <FontAwesome name="sign-out" size={14} color="#ef4444" />
-                <Text style={styles.leaveText}>Leave group</Text>
+                <Text style={styles.leaveText}>{tr("Leave group")}</Text>
               </Pressable>
             </ScrollView>
           </View>

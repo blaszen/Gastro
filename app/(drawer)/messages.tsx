@@ -39,6 +39,7 @@ import ScreenHeader from "../../components/ScreenHeader";
 import GroupModal from "../../components/GroupModal";
 import { maskBadWords } from "../../lib/contentFilter";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
+import { tr, useLang } from "../../lib/i18n";
 
 type Tab = "chats" | "friends";
 
@@ -62,6 +63,7 @@ function Avatar({ name, photo, size = 48 }: { name?: string; photo?: string; siz
 }
 
 export default function MessagesScreen() {
+  useLang();
   useThemeMode();
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
@@ -141,7 +143,7 @@ export default function MessagesScreen() {
       router.push(`/chat/${id}` as any);
     } catch (err) {
       console.error("Open chat failed:", err);
-      Alert.alert("Error", "Couldn't open the chat. Please try again.");
+      Alert.alert(tr("Error"), tr("Couldn't open the chat. Please try again."));
     } finally {
       setBusyId(null);
     }
@@ -153,7 +155,7 @@ export default function MessagesScreen() {
       await fn();
     } catch (err) {
       console.error(errorMsg, err);
-      Alert.alert("Error", errorMsg);
+      Alert.alert(tr("Error"), errorMsg);
     } finally {
       setBusyId(null);
     }
@@ -163,21 +165,21 @@ export default function MessagesScreen() {
     if (!me) return;
     const name = nameFor(f.uid, f.displayName);
     Alert.alert(name, undefined, [
-      { text: "View Profile & Recipes", onPress: () => router.push(`/chef/${f.uid}` as any) },
+      { text: tr("View Profile & Recipes"), onPress: () => router.push(`/chef/${f.uid}` as any) },
       {
-        text: "Remove Friend",
+        text: tr("Remove Friend"),
         style: "destructive",
         onPress: () =>
           Alert.alert(`Remove ${name}?`, "You can send a new request later.", [
-            { text: "Cancel", style: "cancel" },
+            { text: tr("Cancel"), style: "cancel" },
             {
-              text: "Remove",
+              text: tr("Remove"),
               style: "destructive",
               onPress: () => run(f.uid, () => removeFriend(me, f.uid), "Couldn't remove friend."),
             },
           ]),
       },
-      { text: "Cancel", style: "cancel" },
+      { text: tr("Cancel"), style: "cancel" },
     ]);
   };
 
@@ -255,14 +257,14 @@ export default function MessagesScreen() {
         ) : rel === "friend" ? (
           <Pressable style={styles.smallBtn} onPress={() => startChat(r)}>
             <FontAwesome name="comment" size={12} color={tc("#0f1115")} />
-            <Text style={styles.smallBtnText}>Message</Text>
+            <Text style={styles.smallBtnText}>{tr("Message")}</Text>
           </Pressable>
         ) : rel === "sent" ? (
           <Pressable
             style={styles.ghostBtn}
             onPress={() => me && run(r.uid, () => cancelFriendRequest(me, r.uid), "Couldn't cancel request.")}
           >
-            <Text style={styles.ghostBtnText}>Requested</Text>
+            <Text style={styles.ghostBtnText}>{tr("Requested")}</Text>
           </Pressable>
         ) : rel === "incoming" ? (
           <Pressable
@@ -272,7 +274,7 @@ export default function MessagesScreen() {
               if (me && req) run(r.uid, () => acceptFriendRequest(me, req), "Couldn't accept request.");
             }}
           >
-            <Text style={styles.smallBtnText}>Accept</Text>
+            <Text style={styles.smallBtnText}>{tr("Accept")}</Text>
           </Pressable>
         ) : (
           <Pressable
@@ -280,7 +282,7 @@ export default function MessagesScreen() {
             onPress={() => me && run(r.uid, () => sendFriendRequest(me, r), "Couldn't send request.")}
           >
             <FontAwesome name="user-plus" size={12} color={tc("#0f1115")} />
-            <Text style={styles.smallBtnText}>Add</Text>
+            <Text style={styles.smallBtnText}>{tr("Add")}</Text>
           </Pressable>
         )}
       </View>
@@ -293,7 +295,7 @@ export default function MessagesScreen() {
         <FontAwesome name="search" size={14} color={tc("#71717a")} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Find chefs by name or email"
+          placeholder={tr("Find chefs by name or email")}
           placeholderTextColor={tc("#71717a")}
           value={term}
           onChangeText={setTerm}
@@ -311,10 +313,10 @@ export default function MessagesScreen() {
 
       {term.trim().length >= 2 ? (
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Results</Text>
+          <Text style={styles.sectionLabel}>{tr("Results")}</Text>
           {!searching && results.length === 0 ? (
             <Text style={styles.muted}>
-              No chefs found. Try their full email, or the start of their name.
+              {tr("No chefs found. Try their full email, or the start of their name.")}
             </Text>
           ) : (
             results.map((r) => <ResultRow key={r.uid} r={r} />)
@@ -333,7 +335,7 @@ export default function MessagesScreen() {
                   <Text style={styles.name} numberOfLines={1}>
                     {nameFor(req.fromUid, req.fromName)}
                   </Text>
-                  <Text style={styles.sub}>wants to connect</Text>
+                  <Text style={styles.sub}>{tr("wants to connect")}</Text>
                 </View>
               </Pressable>
               {busyId === req.fromUid ? (
@@ -343,7 +345,7 @@ export default function MessagesScreen() {
                   <Pressable
                     style={styles.iconBtn}
                     onPress={() => me && run(req.fromUid, () => declineFriendRequest(me, req.fromUid), "Couldn't decline request.")}
-                    accessibilityLabel="Decline"
+                    accessibilityLabel={tr("Decline")}
                   >
                     <FontAwesome name="times" size={14} color={tc("#a1a1aa")} />
                   </Pressable>
@@ -351,7 +353,7 @@ export default function MessagesScreen() {
                     style={styles.smallBtn}
                     onPress={() => me && run(req.fromUid, () => acceptFriendRequest(me, req), "Couldn't accept request.")}
                   >
-                    <Text style={styles.smallBtnText}>Accept</Text>
+                    <Text style={styles.smallBtnText}>{tr("Accept")}</Text>
                   </Pressable>
                 </View>
               )}
@@ -367,9 +369,9 @@ export default function MessagesScreen() {
         ) : friends.length === 0 ? (
           <View style={styles.emptyCard}>
             <FontAwesome name="users" size={22} color="#f59e0b" />
-            <Text style={styles.emptyCardTitle}>Build your kitchen crew</Text>
+            <Text style={styles.emptyCardTitle}>{tr("Build your kitchen crew")}</Text>
             <Text style={styles.muted}>
-              Search above, or tap a chef in Discover or the Community Feed and hit Add Friend.
+              {tr("Search above, or tap a chef in Discover or the Community Feed and hit Add Friend.")}
             </Text>
           </View>
         ) : (
@@ -394,10 +396,10 @@ export default function MessagesScreen() {
                   <ActivityIndicator color="#f59e0b" />
                 ) : (
                   <View style={{ flexDirection: "row", gap: 8 }}>
-                    <Pressable style={styles.iconBtn} onPress={() => friendOptions(f)} accessibilityLabel="Options">
+                    <Pressable style={styles.iconBtn} onPress={() => friendOptions(f)} accessibilityLabel={tr("Options")}>
                       <FontAwesome name="ellipsis-h" size={14} color={tc("#a1a1aa")} />
                     </Pressable>
-                    <Pressable style={styles.iconBtnAccent} onPress={() => startChat(f)} accessibilityLabel="Message">
+                    <Pressable style={styles.iconBtnAccent} onPress={() => startChat(f)} accessibilityLabel={tr("Message")}>
                       <FontAwesome name="comment" size={14} color={tc("#0f1115")} />
                     </Pressable>
                   </View>
@@ -418,7 +420,7 @@ export default function MessagesScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
-      <ScreenHeader title="Messages" subtitle="Chats & friends" />
+      <ScreenHeader title={tr("Messages")} subtitle={tr("Chats & friends")} />
 
       <View style={styles.segment}>
         {([
@@ -453,7 +455,7 @@ export default function MessagesScreen() {
                     <FontAwesome name="pencil" size={16} color="#111318" />
                   </View>
                   <Text style={styles.quickName} numberOfLines={1}>
-                    New
+                    {tr("New")}
                   </Text>
                 </Pressable>
                 <Pressable style={styles.quickItem} onPress={() => setGroupModal(true)}>
@@ -461,7 +463,7 @@ export default function MessagesScreen() {
                     <FontAwesome name="users" size={16} color="#111318" />
                   </View>
                   <Text style={styles.quickName} numberOfLines={1}>
-                    Group
+                    {tr("Group")}
                   </Text>
                 </Pressable>
                 {friends
@@ -482,7 +484,7 @@ export default function MessagesScreen() {
               <View style={styles.emptyIcon}>
                 <FontAwesome name="comments-o" size={30} color="#f59e0b" />
               </View>
-              <Text style={styles.emptyTitle}>No conversations yet</Text>
+              <Text style={styles.emptyTitle}>{tr("No conversations yet")}</Text>
               <Text style={styles.emptySub}>
                 {friends.length
                   ? "Tap a friend above to start chatting."
@@ -491,7 +493,7 @@ export default function MessagesScreen() {
               {!friends.length && (
                 <Pressable style={styles.cta} onPress={() => setTab("friends")}>
                   <FontAwesome name="user-plus" size={14} color={tc("#0f1115")} />
-                  <Text style={styles.ctaText}>Find Chefs</Text>
+                  <Text style={styles.ctaText}>{tr("Find Chefs")}</Text>
                 </Pressable>
               )}
             </View>

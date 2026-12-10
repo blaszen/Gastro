@@ -17,10 +17,11 @@ import ScreenHeader from "../../components/ScreenHeader";
 import RecipeImage from "../../components/RecipeImage";
 import { CATEGORIES, GET_LISTED_URL, Partner, PartnerCategory, usePartners } from "../../lib/partners";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
+import { tr, useLang } from "../../lib/i18n";
 
 type Filter = "all" | PartnerCategory;
 
-const open = (url: string) => Linking.openURL(url).catch(() => Alert.alert("Couldn't open that link"));
+const open = (url: string) => Linking.openURL(url).catch(() => Alert.alert(tr("Couldn't open that link")));
 
 function PartnerCard({ p }: { p: Partner }) {
   useThemeMode();
@@ -39,7 +40,7 @@ function PartnerCard({ p }: { p: Partner }) {
       {p.featured ? (
         <View style={styles.featured}>
           <FontAwesome name="star" size={10} color="#0f1115" />
-          <Text style={styles.featuredText}>Featured</Text>
+          <Text style={styles.featuredText}>{tr("Featured")}</Text>
         </View>
       ) : null}
       <View style={styles.cardBody}>
@@ -63,7 +64,7 @@ function PartnerCard({ p }: { p: Partner }) {
             <Pressable
               style={styles.iconBtn}
               onPress={() => open(`tel:${p.phone!.replace(/[^\d+]/g, "")}`)}
-              accessibilityLabel="Call"
+              accessibilityLabel={tr("Call")}
             >
               <FontAwesome name="phone" size={15} color="#f59e0b" />
             </Pressable>
@@ -72,7 +73,7 @@ function PartnerCard({ p }: { p: Partner }) {
             <Pressable
               style={styles.iconBtn}
               onPress={() => open(`https://instagram.com/${p.instagram!.replace(/^@/, "")}`)}
-              accessibilityLabel="Instagram"
+              accessibilityLabel={tr("Instagram")}
             >
               <FontAwesome name="instagram" size={16} color="#f59e0b" />
             </Pressable>
@@ -84,6 +85,7 @@ function PartnerCard({ p }: { p: Partner }) {
 }
 
 export default function CulinaryServicesScreen() {
+  useLang();
   useThemeMode();
   const params = useLocalSearchParams<{ category?: string }>();
   const [filter, setFilter] = useState<Filter>("all");
@@ -101,7 +103,7 @@ export default function CulinaryServicesScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
-      <ScreenHeader title="Culinary Services" subtitle="Local chefs & meal prep in San Diego" />
+      <ScreenHeader title={tr("Culinary Services")} subtitle={tr("Local chefs & meal prep in San Diego")} />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -138,12 +140,12 @@ export default function CulinaryServicesScreen() {
         {/* Supply side: invite businesses to get listed */}
         <View style={styles.listCard}>
           <FontAwesome name="handshake-o" size={22} color="#f59e0b" />
-          <Text style={styles.listTitle}>Are you a chef or meal prep company?</Text>
+          <Text style={styles.listTitle}>{tr("Are you a chef or meal prep company?")}</Text>
           <Text style={styles.listSub}>
-            Get a free listing on Gastro and reach home cooks across San Diego.
+            {tr("Get a free listing on Gastro and reach home cooks across San Diego.")}
           </Text>
           <Pressable style={styles.listBtn} onPress={() => open(GET_LISTED_URL)}>
-            <Text style={styles.listBtnText}>Get Listed Free</Text>
+            <Text style={styles.listBtnText}>{tr("Get Listed Free")}</Text>
             <FontAwesome name="arrow-right" size={12} color={tc("#0f1115")} />
           </Pressable>
         </View>

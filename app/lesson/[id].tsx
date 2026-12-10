@@ -18,8 +18,10 @@ import { auth } from "../../lib/firebase";
 import { ALL_LESSONS, LEVELS, findLesson, rankFor } from "../../lib/curriculum";
 import { setLessonComplete, useLessonProgress } from "../../lib/progress";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
+import { tr, useLang } from "../../lib/i18n";
 
 export default function LessonScreen() {
+  useLang();
   useThemeMode();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -32,8 +34,8 @@ export default function LessonScreen() {
   if (!lesson) {
     return (
       <SafeAreaView style={styles.container}>
-        <ScreenHeader title="Lesson" />
-        <Text style={styles.missing}>This lesson couldn't be found.</Text>
+        <ScreenHeader title={tr("Lesson")} />
+        <Text style={styles.missing}>{tr("This lesson couldn't be found.")}</Text>
       </SafeAreaView>
     );
   }
@@ -59,11 +61,11 @@ export default function LessonScreen() {
       if (!isDone) {
         const before = rankFor(done.size).current.title;
         const after = rankFor(done.size + 1).current.title;
-        if (after !== before) Alert.alert("Rank up! 🎉", `You're now a ${after}. Keep cooking!`);
+        if (after !== before) Alert.alert(tr("Rank up! 🎉"), `You're now a ${after}. Keep cooking!`);
       }
     } catch (err) {
       console.error("Progress save failed:", err);
-      Alert.alert("Error", "Couldn't save your progress. Please try again.");
+      Alert.alert(tr("Error"), tr("Couldn't save your progress. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -71,13 +73,13 @@ export default function LessonScreen() {
 
   const openVideos = () =>
     Linking.openURL(`https://www.youtube.com/results?search_query=${encodeURIComponent(lesson.videoQuery)}`).catch(
-      () => Alert.alert("Couldn't open YouTube")
+      () => Alert.alert(tr("Couldn't open YouTube"))
     );
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle={statusBarStyle()} backgroundColor={tc("#0f1115")} />
-      <ScreenHeader title={`Level ${level.number} · ${indexInLevel + 1}/${level.lessons.length}`} subtitle={level.title} />
+      <ScreenHeader title={`Level ${level.number} · ${indexInLevel + 1}/${level.lessons.length}`} subtitle={tr(level.title)} />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
@@ -92,16 +94,16 @@ export default function LessonScreen() {
               {isDone ? (
                 <View style={[styles.metaChip, styles.metaChipDone]}>
                   <FontAwesome name="check" size={10} color="#0f1115" />
-                  <Text style={[styles.metaText, { color: "#0f1115" }]}>Completed</Text>
+                  <Text style={[styles.metaText, { color: "#0f1115" }]}>{tr("Completed")}</Text>
                 </View>
               ) : null}
             </View>
-            <Text style={styles.title}>{lesson.title}</Text>
-            <Text style={styles.summary}>{lesson.summary}</Text>
+            <Text style={styles.title}>{tr(lesson.title)}</Text>
+            <Text style={styles.summary}>{tr(lesson.summary)}</Text>
           </View>
         </View>
 
-        <Text style={styles.sectionLabel}>Method</Text>
+        <Text style={styles.sectionLabel}>{tr("Method")}</Text>
         {lesson.steps.map((step, i) => {
           const on = checked.has(i);
           return (
@@ -113,7 +115,7 @@ export default function LessonScreen() {
                   <Text style={styles.stepNumText}>{i + 1}</Text>
                 )}
               </View>
-              <Text style={[styles.stepText, on && styles.stepTextOn]}>{step}</Text>
+              <Text style={[styles.stepText, on && styles.stepTextOn]}>{tr(step)}</Text>
             </Pressable>
           );
         })}
@@ -121,11 +123,11 @@ export default function LessonScreen() {
         <View style={styles.boxTips}>
           <View style={styles.boxHead}>
             <FontAwesome name="lightbulb-o" size={16} color="#f59e0b" />
-            <Text style={styles.boxTitle}>Chef's Tips</Text>
+            <Text style={styles.boxTitle}>{tr("Chef's Tips")}</Text>
           </View>
-          {lesson.tips.map((t, i) => (
+          {lesson.tips.map((tip, i) => (
             <Text key={i} style={styles.boxItem}>
-              • {t}
+              • {tr(tip)}
             </Text>
           ))}
         </View>
@@ -133,23 +135,23 @@ export default function LessonScreen() {
         <View style={styles.boxMistakes}>
           <View style={styles.boxHead}>
             <FontAwesome name="exclamation-triangle" size={14} color="#ef4444" />
-            <Text style={styles.boxTitle}>Common Mistakes</Text>
+            <Text style={styles.boxTitle}>{tr("Common Mistakes")}</Text>
           </View>
-          {lesson.mistakes.map((t, i) => (
+          {lesson.mistakes.map((tip, i) => (
             <Text key={i} style={styles.boxItem}>
-              • {t}
+              • {tr(tip)}
             </Text>
           ))}
         </View>
 
         <View style={styles.practice}>
-          <Text style={styles.practiceLabel}>PRACTICE TASK</Text>
-          <Text style={styles.practiceText}>{lesson.practice}</Text>
+          <Text style={styles.practiceLabel}>{tr("PRACTICE TASK")}</Text>
+          <Text style={styles.practiceText}>{tr(lesson.practice)}</Text>
         </View>
 
         <Pressable style={styles.videoBtn} onPress={openVideos}>
           <FontAwesome name="youtube-play" size={18} color="#ef4444" />
-          <Text style={styles.videoText}>Watch demos on YouTube</Text>
+          <Text style={styles.videoText}>{tr("Watch demos on YouTube")}</Text>
           <FontAwesome name="external-link" size={12} color={tc("#71717a")} />
         </Pressable>
 
@@ -174,15 +176,15 @@ export default function LessonScreen() {
           <Pressable style={styles.nextCard} onPress={() => router.replace(`/lesson/${nextUp.id}` as any)}>
             <View style={{ flex: 1 }}>
               <Text style={styles.nextLabel}>
-                Up next{nextUp.levelId !== lesson.levelId ? ` · Level ${nextUp.levelNumber}: ${nextUp.levelTitle}` : ""}
+                Up next{nextUp.levelId !== lesson.levelId ? ` · Level ${nextUp.levelNumber}: ${tr(nextUp.levelTitle)}` : ""}
               </Text>
-              <Text style={styles.nextTitle}>{nextUp.title}</Text>
+              <Text style={styles.nextTitle}>{tr(nextUp.title)}</Text>
             </View>
             <FontAwesome name="chevron-right" size={14} color="#f59e0b" />
           </Pressable>
         ) : (
           <View style={styles.nextCard}>
-            <Text style={styles.nextTitle}>That's the whole path. You've cooked your way to chef level. 👨‍🍳</Text>
+            <Text style={styles.nextTitle}>{tr("That's the whole path. You've cooked your way to chef level. 👨‍🍳")}</Text>
           </View>
         )}
       </ScrollView>

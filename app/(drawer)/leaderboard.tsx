@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import {
   View,
   Text,
@@ -13,9 +13,16 @@ import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { useRouter } from "expo-router";
 import { getAuth } from "firebase/auth";
 import ScreenHeader from "../../components/ScreenHeader";
-import { LeaderboardEntry, POINTS, useCookCount, useLeaderboard, useMyStanding } from "../../lib/leaderboard";
+import {
+  LeaderboardEntry,
+  POINTS,
+  refreshMyStats,
+  useCookCount,
+  useLeaderboard,
+  useMyStanding,
+} from "../../lib/leaderboard";
 import { themedStyles, tc, statusBarStyle, useThemeMode } from "../../lib/theme";
-import { useT } from "../../lib/i18n";
+import { useT, useLang, tr } from "../../lib/i18n";
 
 const MEDALS = ["#f59e0b", "#a1a1aa", "#b45309"];
 
@@ -54,7 +61,7 @@ function Row({ entry, rank, isMe }: { entry: LeaderboardEntry; rank: number; isM
       <View style={styles.rowBody}>
         <Text style={styles.name} numberOfLines={1}>
           {entry.displayName}
-          {isMe ? <Text style={styles.you}>  (you)</Text> : null}
+          {isMe ? <Text style={styles.you}>  {tr("(you)")}</Text> : null}
         </Text>
         <Text style={styles.breakdown} numberOfLines={1}>
           {entry.stats.recipes} recipes · {entry.stats.saves} saves · {entry.stats.lessons} lessons
@@ -66,6 +73,7 @@ function Row({ entry, rank, isMe }: { entry: LeaderboardEntry; rank: number; isM
 }
 
 export default function LeaderboardScreen() {
+  useLang();
   useThemeMode();
   const t = useT();
   const router = useRouter();
@@ -73,6 +81,9 @@ export default function LeaderboardScreen() {
   const { entries, loading } = useLeaderboard(50);
   const { me, rank } = useMyStanding(uid);
   const cooks = useCookCount();
+  useEffect(() => {
+    refreshMyStats();
+  }, []);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -126,11 +137,11 @@ export default function LeaderboardScreen() {
         ) : (
           <View style={styles.empty}>
             <FontAwesome name="trophy" size={28} color="#f59e0b" />
-            <Text style={styles.emptyTitle}>The board is wide open</Text>
-            <Text style={styles.emptySub}>Share a recipe or finish a lesson to claim the top spot.</Text>
+            <Text style={styles.emptyTitle}>{tr("The board is wide open")}</Text>
+            <Text style={styles.emptySub}>{tr("Share a recipe or finish a lesson to claim the top spot.")}</Text>
           </View>
         )}
-        <Text style={styles.footnote}>Points update a few seconds after each contribution.</Text>
+        <Text style={styles.footnote}>{tr("Points update a few seconds after each contribution.")}</Text>
       </ScrollView>
     </SafeAreaView>
   );

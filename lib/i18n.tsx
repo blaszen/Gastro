@@ -301,6 +301,54 @@ const vi: Dict = {
 
 const DICTS: Record<Lang, Dict> = { en, es, tl, vi };
 const KEY = "gastro.lang";
+const CHOSEN_KEY = "gastro.langChosen";
+
+// Every other piece of app text is written in English and wrapped in tr().
+// The server translates all of it once per language (Cloud Function
+// buildTranslations → Firestore i18n/{lang}); the app caches it on the phone.
+let remote: Record<string, string> = {};
+const remoteCacheKey = (l: Lang) => `gastro.i18n.${l}`;
+
+async function loadRemote(lang: Lang) {
+  if (lang === "en") {
+    remote = {};
+    return;
+  }
+  try {
+    const cached = await AsyncStorage.getItem(remoteCacheKey(lang));
+    if (cached && lang === current) {
+      remote = JSON.parse(cached);
+      listeners.forEach((fn) => fn(current));
+    }
+  } catch {}
+  try {
+    // Imported lazily so this file stays usable before Firebase starts.
+    const [{ doc, getDoc }, { db }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
+    const snap = await getDoc(doc(db, "i18n", lang));
+    const src: string[] = snap.get("src") || [];
+    const dst: string[] = snap.get("dst") || [];
+    if (!src.length || lang !== current) return;
+    const map: Record<string, string> = {};
+    src.forEach((k, i) => {
+      if (dst[i]) map[k] = dst[i];
+    });
+    remote = map;
+    listeners.forEach((fn) => fn(current));
+    AsyncStorage.setItem(remoteCacheKey(lang), JSON.stringify(map)).catch(() => {});
+  } catch (e) {
+    console.warn("Translations unavailable:", e);
+  }
+}
+
+/**
+ * Translates an English UI string. `{name}` placeholders are filled from
+ * `vars` after translating, so translators keep them in place.
+ */
+export function tr(english: string, vars?: Record<string, string | number>) {
+  let s = (current !== "en" && remote[english]) || english;
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+  return s;
+}
 
 function deviceLang(): Lang {
   try {
@@ -315,22 +363,35 @@ function deviceLang(): Lang {
 let current: Lang = deviceLang();
 const listeners = new Set<(l: Lang) => void>();
 
-// Load the saved choice once at startup.
-AsyncStorage.getItem(KEY)
+// Load the saved choice once at startup, then its translations.
+export const languageReady: Promise<void> = AsyncStorage.getItem(KEY)
   .then((v) => {
     if (v && v in DICTS && v !== current) {
       current = v as Lang;
       listeners.forEach((fn) => fn(current));
     }
   })
-  .catch(() => {});
+  .catch(() => {})
+  .then(() => {
+    loadRemote(current);
+  });
+
+/** True once the person has picked a language (first-launch screen). */
+export async function hasChosenLanguage() {
+  return (await AsyncStorage.getItem(CHOSEN_KEY).catch(() => null)) === "1";
+}
 
 export const getLang = () => current;
 
 export async function setLang(lang: Lang) {
   current = lang;
+  remote = {};
   listeners.forEach((fn) => fn(lang));
-  await AsyncStorage.setItem(KEY, lang).catch(() => {});
+  await AsyncStorage.multiSet([
+    [KEY, lang],
+    [CHOSEN_KEY, "1"],
+  ]).catch(() => {});
+  await loadRemote(lang);
 }
 
 export const langName = (code: Lang) => LANGUAGES.find((l) => l.code === code)?.name || "English";

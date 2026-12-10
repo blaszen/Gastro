@@ -1,17 +1,9 @@
-import { useEffect } from "react";
-import { useUserStore } from "../store/userStore";
-import { router } from "expo-router";
 import { useThemeMode } from "../lib/theme";
 
+// The root layout decides where to go (language → sign-in → verify email →
+// app) once Firebase knows who is signed in. This screen just sits under the
+// splash until then.
 export default function Index() {
   useThemeMode();
-  const user = useUserStore((s) => s.user);
-
-  useEffect(() => {
-    if (user) router.replace("/(tabs)");
-    else router.replace("/auth/login");
-  }, [user]);
-
   return null;
 }
-

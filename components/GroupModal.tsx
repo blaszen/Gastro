@@ -19,6 +19,7 @@ import { useProfiles } from "../lib/community";
 import { useBlockedIds } from "../lib/moderation";
 import { themedStyles, tc, useThemeMode } from "../lib/theme";
 import { KITCHEN_FRIENDLY_MESSAGE, isClean } from "../lib/contentFilter";
+import { tr, useLang } from "../lib/i18n";
 
 /**
  * "New Group" (pick a name + friends) or, with `threadId`, "Add Members" to an
@@ -77,7 +78,7 @@ export default function GroupModal({
   const submit = async () => {
     if (!me || !canSubmit) return;
     if (!adding && !isClean(name)) {
-      Alert.alert("Keep it kitchen-friendly", KITCHEN_FRIENDLY_MESSAGE);
+      Alert.alert(tr("Keep it kitchen-friendly"), KITCHEN_FRIENDLY_MESSAGE);
       return;
     }
     const members: GroupMember[] = [...picked].map((uid) => {
@@ -90,7 +91,7 @@ export default function GroupModal({
       onDone(id);
     } catch (err) {
       console.error("Group save failed:", err);
-      Alert.alert("Couldn't save", "Please try again.");
+      Alert.alert(tr("Couldn't save"), tr("Please try again."));
     } finally {
       setBusy(false);
     }
@@ -101,7 +102,7 @@ export default function GroupModal({
       <KeyboardAvoidingView style={styles.sheet} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <View style={styles.header}>
           <Pressable onPress={onClose} hitSlop={10}>
-            <Text style={styles.cancel}>Cancel</Text>
+            <Text style={styles.cancel}>{tr("Cancel")}</Text>
           </Pressable>
           <Text style={styles.title}>{adding ? "Add Members" : "New Group"}</Text>
           <Pressable onPress={submit} disabled={!canSubmit} hitSlop={10}>
@@ -120,7 +121,7 @@ export default function GroupModal({
             </View>
             <TextInput
               style={styles.nameInput}
-              placeholder="Group name (e.g. Saturday Brunch Crew)"
+              placeholder={tr("Group name (e.g. Saturday Brunch Crew)")}
               placeholderTextColor={tc("#71717a")}
               value={name}
               onChangeText={setName}
@@ -134,7 +135,7 @@ export default function GroupModal({
           <FontAwesome name="search" size={13} color={tc("#71717a")} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search friends"
+            placeholder={tr("Search friends")}
             placeholderTextColor={tc("#71717a")}
             value={filter}
             onChangeText={setFilter}

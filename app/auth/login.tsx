@@ -16,10 +16,12 @@ import { MaterialCommunityIcons, Feather } from "@expo/vector-icons";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../../lib/firebase";
 import { router } from "expo-router";
+import { LanguageButton } from "../../components/LanguageButton";
 import { SocialAuthButtons, TrustNote } from "../../components/SocialAuthButtons";
-import { useT } from "../../lib/i18n";
+import { useT, useLang, tr } from "../../lib/i18n";
 
 export default function Login() {
+  useLang();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -29,7 +31,7 @@ export default function Login() {
 
   const onLogin = async () => {
     if (!email || !password) {
-      setError("Please enter both email and password.");
+      setError(tr("Please enter both email and password."));
       return;
     }
 
@@ -42,14 +44,14 @@ export default function Login() {
       const code = e?.code || "";
       setError(
         code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found"
-          ? "Email or password is incorrect."
+          ? tr("Email or password is incorrect.")
           : code === "auth/invalid-email"
-          ? "That email address doesn't look right."
+          ? tr("That email address doesn't look right.")
           : code === "auth/too-many-requests"
-          ? "Too many attempts. Please wait a moment or reset your password."
+          ? tr("Too many attempts. Please wait a moment or reset your password.")
           : code === "auth/network-request-failed"
-          ? "No connection. Check your internet and try again."
-          : "Couldn't sign in. Please try again."
+          ? tr("No connection. Check your internet and try again.")
+          : tr("Couldn't sign in. Please try again.")
       );
       setLoading(false);
     }
@@ -58,6 +60,7 @@ export default function Login() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" />
+      <LanguageButton />
       <KeyboardAvoidingView
         style={styles.keyboardView}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -72,27 +75,27 @@ export default function Login() {
           <View style={styles.headerContainer}>
             <View style={styles.badge}>
               <MaterialCommunityIcons name="chef-hat" size={16} color="#f59e0b" />
-              <Text style={styles.badgeText}>COOK · SHARE · LEARN</Text>
+              <Text style={styles.badgeText}>{tr("COOK · SHARE · LEARN")}</Text>
             </View>
 
-            <Text style={styles.brandTitle}>GASTRO</Text>
-            <Text style={styles.tagline}>Your kitchen, your community.</Text>
+            <Text style={styles.brandTitle}>{tr("GASTRO")}</Text>
+            <Text style={styles.tagline}>{tr("Your kitchen, your community.")}</Text>
 
             {/* Value Propositions Grid */}
             <View style={styles.propsContainer}>
               <View style={styles.propItem}>
                 <Feather name="book-open" size={14} color="#d97706" />
-                <Text style={styles.propText}>Recipe Box</Text>
+                <Text style={styles.propText}>{tr("Recipe Box")}</Text>
               </View>
               <View style={styles.propDot} />
               <View style={styles.propItem}>
                 <Feather name="award" size={14} color="#d97706" />
-                <Text style={styles.propText}>Masterclass</Text>
+                <Text style={styles.propText}>{tr("Masterclass")}</Text>
               </View>
               <View style={styles.propDot} />
               <View style={styles.propItem}>
                 <Feather name="users" size={14} color="#d97706" />
-                <Text style={styles.propText}>Community</Text>
+                <Text style={styles.propText}>{tr("Community")}</Text>
               </View>
             </View>
           </View>
@@ -106,7 +109,7 @@ export default function Login() {
             <View style={styles.inputWrapper}>
               <Feather name="mail" size={18} color="#64748b" style={styles.inputIcon} />
               <TextInput
-                placeholder="Email address"
+                placeholder={tr("Email address")}
                 placeholderTextColor="#64748b"
                 style={styles.input}
                 value={email}
@@ -121,7 +124,7 @@ export default function Login() {
             <View style={styles.inputWrapper}>
               <Feather name="lock" size={18} color="#64748b" style={styles.inputIcon} />
               <TextInput
-                placeholder="Password"
+                placeholder={tr("Password")}
                 placeholderTextColor="#64748b"
                 secureTextEntry={!showPassword}
                 style={styles.input}
@@ -151,7 +154,7 @@ export default function Login() {
                 })
               }
             >
-              <Text style={styles.forgotLinkText}>Forgot password?</Text>
+              <Text style={styles.forgotLinkText}>{tr("Forgot password?")}</Text>
             </TouchableOpacity>
 
             {error ? (
@@ -171,7 +174,7 @@ export default function Login() {
               {loading ? (
                 <ActivityIndicator color="#0f172a" />
               ) : (
-                <Text style={styles.primaryButtonText}>Sign In</Text>
+                <Text style={styles.primaryButtonText}>{tr("Sign In")}</Text>
               )}
             </TouchableOpacity>
 
